@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Quản lý mẫu · Điền thiệp cưới</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="tpl-page">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">✦</span>
+      <span class="brand-name">Điền thiệp cưới</span>
+    </div>
+    <nav class="top-links" aria-label="Trang">
+      <a href="/">Tạo đơn</a>
+      <a href="/templates.html" aria-current="page">Quản lý mẫu</a>
+    </nav>
+  </header>
+
+  <main class="tpl-shell">
+    <header class="step-head">
+      <h1>Quản lý mẫu</h1>
+      <p>Mỗi mẫu chỉ cần duyệt một lần: AI đề xuất ô nào là tên, ngày, địa điểm; bạn sửa rồi bấm Duyệt. Các đơn sau điền đúng theo bản đồ đã duyệt.</p>
+    </header>
+
+    <div class="card">
+      <div class="card-head"><h2>Thêm mẫu hoặc lập lại bản đồ</h2></div>
+      <label class="field-label" for="tpl-link">Link template Canva</label>
+      <div class="input-row">
+        <input id="tpl-link" type="url" placeholder="https://www.canva.com/design/…/edit" autocomplete="off" />
+        <button id="tpl-propose" type="button" class="btn primary">AI đề xuất</button>
+      </div>
+      <p id="tpl-propose-hint" class="hint">AI đọc mọi ô chữ của mẫu, mất khoảng 30–60 giây.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Các mẫu đã có bản đồ</h2>
+        <span id="tpl-count" class="chip muted"></span>
+      </div>
+      <div id="tpl-list" class="tpl-list"></div>
+    </div>
+
+    <section id="tpl-editor" class="card" hidden aria-labelledby="tpl-title">
+      <div class="card-head">
+        <h2 id="tpl-title"></h2>
+        <span id="tpl-status" class="chip"></span>
+      </div>
+      <div id="tpl-banner"></div>
+      <details class="tpl-samples">
+        <summary>Thông tin cặp mẫu AI đọc được (dùng để kiểm tra khuôn chữ)</summary>
+        <div id="tpl-sample-values" class="tpl-sample-grid"></div>
+      </details>
+      <div class="tpl-toolbar">
+        <label class="check"><input id="tpl-only-active" type="checkbox" checked /> Ẩn ô "Giữ nguyên"</label>
+        <span id="tpl-summary" class="hint"></span>
+      </div>
+      <div id="tpl-boxes"></div>
+      <div class="tpl-actions">
+        <button id="tpl-save" type="button" class="btn ghost">Lưu nháp</button>
+        <button id="tpl-approve" type="button" class="btn primary">Duyệt bản đồ</button>
+      </div>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/templates.js" type="module"></script>
+</body>
+</html>

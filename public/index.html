@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Điền thiệp cưới Canva</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">✦</span>
+      <span class="brand-name">Điền thiệp cưới</span>
+    </div>
+    <nav class="top-links" aria-label="Trang">
+      <a href="/" aria-current="page">Tạo đơn</a>
+      <a href="/templates.html">Quản lý mẫu</a>
+    </nav>
+    <div id="status" class="status" aria-live="polite">Đang kiểm tra kết nối…</div>
+  </header>
+
+  <div class="shell">
+    <nav class="stepper" aria-label="Các bước">
+      <ol>
+        <li data-step="1"><span class="dot">1</span><div><strong>Thông tin đơn</strong><small>Template, nội dung, ảnh</small></div></li>
+        <li data-step="2"><span class="dot">2</span><div><strong>Xem lại</strong><small>Sửa chữ, đổi ảnh</small></div></li>
+        <li data-step="3"><span class="dot">3</span><div><strong>Hoàn tất</strong><small>Link thiệp trong Canva</small></div></li>
+      </ol>
+    </nav>
+
+    <main>
+      <!-- Step 1 -->
+      <section id="step-1" class="step" aria-labelledby="step-1-title">
+        <header class="step-head">
+          <h1 id="step-1-title">Tạo thiệp cho đơn mới</h1>
+          <p>Dán link template, nội dung khách gửi và ảnh. Công cụ sẽ đọc, chọn ảnh và để bạn xem lại trước khi điền.</p>
+        </header>
+
+        <div class="card">
+          <div class="card-head">
+            <h2><span class="num">1</span> Template Canva</h2>
+          </div>
+          <label class="field-label" for="design-link">Link template</label>
+          <div class="input-row">
+            <input id="design-link" type="url" placeholder="https://www.canva.com/design/…/edit" autocomplete="off" />
+            <button id="check-template" type="button" class="btn ghost">Kiểm tra</button>
+          </div>
+          <div id="template-info" class="template-info" aria-live="polite"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2><span class="num">2</span> Nội dung khách gửi</h2>
+            <span id="content-kind" class="chip" hidden></span>
+          </div>
+          <label class="field-label" for="content">Dán link Google Sheet form, hoặc dán tin nhắn Zalo/Messenger</label>
+          <textarea id="content" rows="7" placeholder="https://docs.google.com/spreadsheets/d/…/edit&#10;hoặc: Cô dâu Nguyễn Thị Lan, chú rể Trần Văn Minh, cưới ngày 20/12/2026 lúc 11h tại…"></textarea>
+          <p class="hint">Sheet cần bật chia sẻ "Bất kỳ ai có đường liên kết". Link ảnh Google Drive trong nội dung sẽ được tự tải nếu bạn không chọn ảnh.</p>
+          <div id="card-ocr" class="card-ocr">
+            <div class="card-ocr-head">
+              <div>
+                <strong>Khách gửi ảnh thiệp giấy?</strong>
+                <small>Tải ảnh thiệp (mặt trước, mặt sau) lên, AI đọc thông tin để bạn chọn mục nào đưa vào nội dung.</small>
+              </div>
+              <button id="add-card" type="button" class="btn ghost small">Đọc ảnh thiệp</button>
+            </div>
+            <input id="card-photos" type="file" accept="image/*,.heic,.heif" multiple hidden />
+            <div id="card-ocr-body" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2><span class="num">3</span> Ảnh khách gửi</h2>
+            <span id="photo-count" class="chip muted">Chưa có ảnh</span>
+          </div>
+          <div id="photo-grid" class="photo-grid">
+            <button id="add-photos" type="button" class="add-tile">
+              <span class="add-icon" aria-hidden="true">＋</span>
+              <span>Thêm ảnh</span>
+              <small>hoặc kéo thả vào đây</small>
+            </button>
+          </div>
+          <input id="photos" type="file" accept="image/*,.heic,.heif" multiple hidden />
+          <p class="hint">JPG, PNG, WEBP, HEIC. Gửi dư cũng được, AI sẽ chọn ảnh đẹp và chia đều theo bộ ảnh.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2><span class="num">4</span> Số bản cần tạo</h2></div>
+          <div class="choice-row" role="radiogroup" aria-label="Số bản cần tạo">
+            <label class="choice">
+              <input type="radio" name="copyMode" value="single" checked />
+              <span class="choice-body"><strong>1 bản</strong><small>Một thiệp chung cho đơn</small></span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="copyMode" value="both" />
+              <span class="choice-body"><strong>2 bản</strong><small>Nhà gái và nhà trai, mỗi bản địa điểm, giờ riêng</small></span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 2 -->
+      <section id="step-2" class="step" aria-labelledby="step-2-title" hidden>
+        <header class="step-head">
+          <h1 id="step-2-title">Xem lại trước khi điền</h1>
+          <p id="review-sub">Sửa chữ nếu cần, bấm vào ô ảnh rồi chọn ảnh khác để đổi.</p>
+        </header>
+        <div class="review-layout">
+          <div class="review-main">
+            <div class="card">
+              <div class="card-head">
+                <h2>Nội dung thiệp</h2>
+                <label class="toggle"><input id="only-flagged" type="checkbox" /> <span>Chỉ hiện ô cần kiểm tra</span></label>
+              </div>
+              <div id="copy-tabs" class="tabs" role="tablist"></div>
+              <div id="field-list" class="field-list"></div>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <h2>Ảnh theo từng phần</h2>
+                <span id="slot-count" class="chip muted"></span>
+              </div>
+              <p class="hint">Bấm một ô ảnh để chọn, rồi bấm ảnh trong kho (hoặc kéo ảnh thả vào ô). Ảnh đang ở ô khác sẽ đổi chỗ.</p>
+              <div id="slide-list"></div>
+              <div class="pool-head">
+                <h3>Kho ảnh</h3>
+                <div class="seg" role="tablist" aria-label="Lọc kho ảnh">
+                  <button type="button" data-pool="all" class="active">Tất cả</button>
+                  <button type="button" data-pool="unused">Chưa dùng</button>
+                </div>
+              </div>
+              <p id="pool-hint" class="hint" aria-live="polite"></p>
+              <div id="photo-pool" class="pool"></div>
+            </div>
+          </div>
+          <aside class="review-side">
+            <div id="side-notes"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Step 3 -->
+      <section id="step-3" class="step" aria-labelledby="step-3-title" hidden>
+        <div class="done-card card">
+          <div class="done-icon" aria-hidden="true">✓</div>
+          <h1 id="step-3-title">Thiệp đã sẵn sàng</h1>
+          <p>Mở thiệp trong Canva để kiểm tra lần cuối, rồi xuất MP4 hoặc chia sẻ link như bình thường.</p>
+          <div id="result-links" class="result-links"></div>
+        </div>
+        <div id="result-notes"></div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="actionbar">
+    <div class="actionbar-inner">
+      <button id="back" type="button" class="btn ghost" hidden>← Quay lại</button>
+      <div id="progress" class="progress" aria-live="polite"></div>
+      <div class="actionbar-right">
+        <span id="step-label" class="step-label">Bước 1/3</span>
+        <button id="primary" type="button" class="btn primary">Đọc nội dung &amp; chọn ảnh</button>
+      </div>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
