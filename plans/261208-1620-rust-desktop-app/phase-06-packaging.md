@@ -1,7 +1,7 @@
 ---
 phase: 6
 title: "Phase 6: Packaging"
-status: todo
+status: in-progress
 priority: P2
 dependencies: [5]
 ---

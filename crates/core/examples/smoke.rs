@@ -43,6 +43,14 @@ async fn main() -> anyhow::Result<()> {
             println!("kv enabled: {}", kv_store::is_enabled());
             Ok(())
         }
-        _ => anyhow::bail!("usage: smoke gemini|canva|kv"),
+        Some("card") => {
+            // Reads a photographed paper invitation: smoke card <image>...
+            let paths: Vec<std::path::PathBuf> = std::env::args().skip(2).map(Into::into).collect();
+            for item in wedding_core::orders::workflow::read_card(&paths).await? {
+                println!("{}: {}", item.label, item.value);
+            }
+            Ok(())
+        }
+        _ => anyhow::bail!("usage: smoke gemini|canva|kv|card <images>"),
     }
 }
