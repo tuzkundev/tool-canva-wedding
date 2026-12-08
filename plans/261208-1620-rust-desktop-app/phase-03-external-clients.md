@@ -25,3 +25,8 @@ Async clients (tokio + reqwest/rustls) for Gemini, Canva OAuth/REST/MCP, Google 
 - Unit tests for request building and response parsing (no network).
 - `cargo run -p wedding_core --example smoke -- gemini` returns parsed JSON from the real API.
 - KV round trip verified with `wrangler kv key get --namespace-id ... <key> --remote` once a token exists.
+
+## Implementation status (2026-12-08)
+- Done: `ai/gemini.rs`, `canva/{oauth,mcp,api}.rs`, `forms/drive.rs`, `photos/prep.rs`, `templates/kv_store.rs`, `examples/smoke.rs`, tests `crates/core/tests/external_*.rs` (26 tests, all passing).
+- Live smokes passed: gemini (parsed JSON), canva (41 MCP tools listed), kv (disabled until a token exists).
+- Not in this run's ownership: the fetch part of `forms/sheet.rs` and `templates/store.rs` (KV-first load/save with local cache).
