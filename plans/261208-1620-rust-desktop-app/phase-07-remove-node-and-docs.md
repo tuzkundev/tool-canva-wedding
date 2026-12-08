@@ -1,7 +1,7 @@
 ---
 phase: 7
 title: "Phase 7: Remove-Node-And-Docs"
-status: todo
+status: completed
 priority: P2
 dependencies: [6]
 ---
