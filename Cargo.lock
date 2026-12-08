@@ -620,13 +620,16 @@ dependencies = [
 name = "canva-wedding"
 version = "0.2.0"
 dependencies = [
+ "anyhow",
  "arboard",
  "eframe",
  "egui",
  "egui_extras",
+ "image",
  "notify-rust",
  "open",
  "rfd",
+ "serde_json",
  "tokio",
  "wedding_core",
 ]

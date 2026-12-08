@@ -1,7 +1,7 @@
 ---
 phase: 4
 title: "Phase 4: Order-Workflow"
-status: in-progress
+status: completed
 priority: P1
 dependencies: [3]
 ---

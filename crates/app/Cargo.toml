@@ -7,12 +7,17 @@ version.workspace = true
 publish.workspace = true
 
 [dependencies]
+anyhow = "1.0.105"
 arboard = "3.7.0"
 eframe = "0.32.3"
 egui = "0.32.3"
 egui_extras = { version = "0.32.3", features = ["all_loaders"] }
+image = { version = "0.25.9", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 notify-rust = "4.17.0"
 open = "5.4.5"
 rfd = "0.17.2"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "sync", "time"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "sync", "time", "macros"] }
 wedding_core = { path = "../core" }
+
+[dev-dependencies]
+serde_json = "1.0.157"

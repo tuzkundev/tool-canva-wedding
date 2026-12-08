@@ -1,7 +1,7 @@
 ---
 phase: 5
 title: "Phase 5: Egui-App"
-status: todo
+status: in-progress
 priority: P1
 dependencies: [4]
 ---
