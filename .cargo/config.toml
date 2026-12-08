@@ -1,0 +1,4 @@
+# The Command Line Tools SDK 27 ships .tbd files the current linker rejects ("unknown architecture").
+# Point the linker at Xcode's 26.5 SDK. An SDKROOT already set in the environment wins.
+[env]
+SDKROOT = "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk"
