@@ -61,12 +61,12 @@ Windows, Canva app review, auto-update, Apple signing/notarization, a server or 
 
 ## Success Criteria
 
-- [ ] `cargo test --workspace` passes with every behaviour covered by the 64 existing TS tests ported.
-- [ ] `cargo build --release` + packaging script produce `CanvaWedding.dmg`; the app opens on a Mac without Node.
-- [ ] Three orders run in parallel tabs, each reaches a Canva link; notifications fire at analysis done, fill done (with link) and on error.
-- [ ] Pasting/editing the template link triggers the check automatically (debounced).
-- [ ] A map approved on one machine is readable from another through KV (verified by reading the KV key with wrangler).
-- [ ] `src/`, `public/`, `package.json`, `package-lock.json`, `test/*.ts` removed; `docs/huong-dan-su-dung.md` describes the app.
+- [x] `cargo test --workspace` passes with every behaviour covered by the 64 existing TS tests ported.
+- [x] `cargo build --release` + packaging script produce `CanvaWedding.dmg`; the app opens on a Mac without Node.
+- [ ] (partly verified: 2 tabs analysed in parallel, 1 fill reached a Canva link, all three notification kinds logged; a 3-tab run to Canva links is still open) Three orders run in parallel tabs, each reaches a Canva link; notifications fire at analysis done, fill done (with link) and on error.
+- [x] Pasting/editing the template link triggers the check automatically (debounced).
+- [ ] (waiting for the KV token) A map approved on one machine is readable from another through KV (verified by reading the KV key with wrangler).
+- [x] `src/`, `public/`, `package.json`, `package-lock.json`, `test/*.ts` removed; `docs/huong-dan-su-dung.md` describes the app.
 
 ## Needs from the user
 
