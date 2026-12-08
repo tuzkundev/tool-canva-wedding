@@ -3,7 +3,8 @@
 //! On top of the original retry/fallback behaviour, every request goes through an app-wide limiter:
 //! at most [`MAX_CONCURRENT_REQUESTS`] calls are in flight at once (parallel orders share one free key),
 //! and a 429 answer is waited out (Retry-After, else 20 s) up to [`MAX_QUOTA_WAITS`] times.
-use std::sync::OnceLock;
+use std::future::Future;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use anyhow::anyhow;
@@ -114,13 +115,41 @@ impl CallError {
     }
 }
 
-/// Sends one request within the app-wide limiter. `on_wait(0)` reports that every slot is busy.
-async fn call_model(model: &str, body: &Value, on_wait: &(impl Fn(u64) + Send + Sync)) -> Result<String, CallError> {
+/// A wait for a Gemini turn, as reported to a [`WaitObserver`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GeminiWait {
+    /// Waiting: `0` while every app-wide slot is busy, otherwise the rate-limit (429) back-off in seconds.
+    Waiting(u64),
+    /// The wait is over and the request is being sent.
+    Resumed,
+}
+
+/// Receives the waits of every Gemini request made inside [`observe_waits`].
+pub type WaitObserver = Arc<dyn Fn(GeminiWait) + Send + Sync>;
+
+tokio::task_local! {
+    static WAIT_OBSERVER: WaitObserver;
+}
+
+/// Runs `future`, reporting the waits of every Gemini request it makes (through the AI entry functions,
+/// which call [`generate_json`]) to `observer`. Scopes nest: the innermost observer wins.
+pub async fn observe_waits<F: Future>(observer: WaitObserver, future: F) -> F::Output {
+    WAIT_OBSERVER.scope(observer, future).await
+}
+
+fn notify_scoped(event: GeminiWait) {
+    let _ = WAIT_OBSERVER.try_with(|observer| observer(event));
+}
+
+/// Sends one request within the app-wide limiter, reporting a busy limiter as `Waiting(0)`.
+async fn call_model(model: &str, body: &Value, on_event: &(impl Fn(GeminiWait) + Send + Sync)) -> Result<String, CallError> {
     let _permit = match limiter().try_acquire() {
         Ok(permit) => permit,
         Err(_) => {
-            on_wait(0);
-            limiter().acquire().await.map_err(|e| CallError::Network(e.to_string()))?
+            on_event(GeminiWait::Waiting(0));
+            let permit = limiter().acquire().await.map_err(|e| CallError::Network(e.to_string()))?;
+            on_event(GeminiWait::Resumed);
+            permit
         }
     };
     let request = async {
@@ -153,8 +182,9 @@ async fn call_model(model: &str, body: &Value, on_wait: &(impl Fn(u64) + Send + 
 
 /// Sends one request and returns the JSON object matching `schema`, with the retry, fallback-model,
 /// timeout and Vietnamese error behaviour of the former `gemini-client.ts`.
+/// Waits are reported to the observer of the enclosing [`observe_waits`] scope, if any.
 pub async fn generate_json<T: DeserializeOwned>(input: Vec<GeminiPart>, schema: serde_json::Value) -> anyhow::Result<T> {
-    generate_json_observed(input, schema, |_| {}).await
+    generate(input, schema, notify_scoped).await
 }
 
 /// Like [`generate_json`], reporting every wait for a Gemini turn through `on_wait(seconds)`:
@@ -164,6 +194,15 @@ pub async fn generate_json_observed<T: DeserializeOwned>(
     schema: serde_json::Value,
     on_wait: impl Fn(u64) + Send + Sync,
 ) -> anyhow::Result<T> {
+    generate(input, schema, move |event| {
+        if let GeminiWait::Waiting(seconds) = event {
+            on_wait(seconds);
+        }
+    })
+    .await
+}
+
+async fn generate<T: DeserializeOwned>(input: Vec<GeminiPart>, schema: Value, on_event: impl Fn(GeminiWait) + Send + Sync) -> anyhow::Result<T> {
     if !is_gemini_configured() {
         anyhow::bail!("Chưa có GEMINI_API_KEY trong file .env.");
     }
@@ -179,7 +218,7 @@ pub async fn generate_json_observed<T: DeserializeOwned>(
         let body = build_request_body(model, &input, &schema);
         let mut attempt = 0;
         while attempt <= OVERLOAD_RETRY_DELAYS.len() {
-            let error = match call_model(model, &body, &on_wait).await {
+            let error = match call_model(model, &body, &on_event).await {
                 Ok(text) => return parse_output(&text),
                 Err(error) => error,
             };
@@ -193,8 +232,9 @@ pub async fn generate_json_observed<T: DeserializeOwned>(
                     CallError::Http { retry_after: Some(s), .. } => *s,
                     _ => DEFAULT_QUOTA_WAIT_SECS,
                 };
-                on_wait(seconds);
+                on_event(GeminiWait::Waiting(seconds));
                 tokio::time::sleep(Duration::from_secs(seconds)).await;
+                on_event(GeminiWait::Resumed);
                 continue; // a rate-limit wait does not count as an overload attempt
             }
             if !error.is_overloaded() {

@@ -1,7 +1,7 @@
 ---
 phase: 1
 title: "Phase 1: Start"
-status: done
+status: completed
 priority: P1
 dependencies: []
 ---

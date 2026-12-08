@@ -1,7 +1,7 @@
 ---
 phase: 4
 title: "Phase 4: Order-Workflow"
-status: todo
+status: in-progress
 priority: P1
 dependencies: [3]
 ---
@@ -19,6 +19,13 @@ dependencies: [3]
 2. Each workflow fn takes an `mpsc::UnboundedSender<Progress>` and its own `McpSession`.
 3. Keep the order JSON format and 7-day cleanup in the data dir.
 4. Example `examples/run_order.rs` runs one real order end to end (analysis only, plus fill on a copy when `--fill`).
+
+## Implementation Status (2026-12-09)
+- [x] Steps and `StepTracker` (`orders/progress.rs`); Gemini waits surface through `ai::gemini::observe_waits`.
+- [x] Workflow fns take their own `McpSession` and a `ProgressTx`.
+- [x] Order JSON format (all 28 existing TS orders parse) and 7-day cleanup.
+- [x] Template store: KV first with a local cache, `sharing_status()`, legacy import and a one-time KV seed.
+- [x] `examples/run_order.rs`: analysis and `--fill` verified live on DAHdIfLB8zE. DAHcv7K-fdc returns 404 for the connected Canva account.
 
 ## Verification
 - `cargo test -p wedding_core` still green.

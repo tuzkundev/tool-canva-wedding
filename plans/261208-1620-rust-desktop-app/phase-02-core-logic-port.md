@@ -1,7 +1,7 @@
 ---
 phase: 2
 title: "Phase 2: Core-Logic-Port"
-status: todo
+status: completed
 priority: P1
 dependencies: [1]
 ---

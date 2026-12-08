@@ -50,9 +50,8 @@ pub async fn read_as_decodable(source_path: &Path) -> anyhow::Result<Vec<u8>> {
     if !is_heic(source_path) {
         return tokio::fs::read(source_path).await.with_context(|| format!("Không đọc được ảnh {}", source_path.display()));
     }
-    let mut converted = source_path.as_os_str().to_owned();
-    converted.push(".jpg");
-    let converted = PathBuf::from(converted);
+    // Convert into the system temp dir, never beside the user's own photo (its folder may be read-only).
+    let converted: PathBuf = std::env::temp_dir().join(format!("canva-wedding-heic-{}.jpg", uuid::Uuid::new_v4()));
     let output = tokio::process::Command::new("sips")
         .args(["-s", "format", "jpeg"])
         .arg(source_path)
