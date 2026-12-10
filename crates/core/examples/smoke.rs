@@ -51,6 +51,12 @@ async fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
-        _ => anyhow::bail!("usage: smoke gemini|canva|kv|card <images>"),
+        Some("pdf") => {
+            // Reads a PDF form: smoke pdf <file.pdf>
+            let path = std::path::PathBuf::from(std::env::args().nth(2).unwrap_or_default());
+            println!("{}", wedding_core::forms::pdf_form::read_pdf_form(&path).await?);
+            Ok(())
+        }
+        _ => anyhow::bail!("usage: smoke gemini|canva|kv|card <images>|pdf <file>"),
     }
 }

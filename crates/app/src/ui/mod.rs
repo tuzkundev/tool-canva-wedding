@@ -2,6 +2,7 @@
 pub mod card_ocr;
 pub mod file_drop;
 pub mod order_input;
+pub mod pdf_form;
 pub mod photo_pool;
 pub mod result;
 pub mod review;

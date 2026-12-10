@@ -23,6 +23,8 @@ pub enum GeminiPart {
     Text(String),
     /// Raw image bytes (base64-encoded by the client) and their MIME type, e.g. "image/jpeg".
     Image { data: Vec<u8>, mime_type: String },
+    /// A PDF file, sent inline like an image.
+    Pdf(Vec<u8>),
 }
 
 pub const INTERACTIONS_URL: &str = "https://generativelanguage.googleapis.com/v1beta/interactions";
@@ -57,6 +59,7 @@ pub fn build_request_body(model: &str, input: &[GeminiPart], schema: &Value) -> 
         .map(|part| match part {
             GeminiPart::Text(text) => json!({ "type": "text", "text": text }),
             GeminiPart::Image { data, mime_type } => json!({ "type": "image", "data": STANDARD.encode(data), "mime_type": mime_type }),
+            GeminiPart::Pdf(data) => json!({ "type": "document", "data": STANDARD.encode(data), "mime_type": "application/pdf" }),
         })
         .collect();
     json!({

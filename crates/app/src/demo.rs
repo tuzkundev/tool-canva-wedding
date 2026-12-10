@@ -3,6 +3,7 @@
 //! - `WEDDING_DEMO_LINK`: template link put into step 1 of every opening tab.
 //! - `WEDDING_DEMO_CONTENT`: customer content for step 1 (`@/path/file.txt` reads a file).
 //! - `WEDDING_DEMO_PHOTOS`: photo files for step 1, separated by `:`.
+//! - `WEDDING_DEMO_PDF`: a PDF form read into the content box, as if dropped on step 1.
 //! - `WEDDING_DEMO_TABS`: number of tabs to open (1–6, default 1).
 //! - `WEDDING_DEMO_START=1`: start the analysis of every pre-filled tab right away.
 //! - `WEDDING_DEMO_PAGE=templates`: open on Quản lý mẫu.
@@ -15,6 +16,7 @@ pub struct Demo {
     link: Option<String>,
     content: Option<String>,
     photos: Vec<std::path::PathBuf>,
+    pdf: Option<std::path::PathBuf>,
     start: bool,
     pub tabs: usize,
     pub templates_page: bool,
@@ -38,6 +40,7 @@ impl Demo {
             photos: var("WEDDING_DEMO_PHOTOS")
                 .map(|p| p.split(':').map(std::path::PathBuf::from).collect())
                 .unwrap_or_default(),
+            pdf: var("WEDDING_DEMO_PDF").map(std::path::PathBuf::from),
             start: var("WEDDING_DEMO_START").as_deref() == Some("1"),
             tabs: var("WEDDING_DEMO_TABS")
                 .and_then(|n| n.parse().ok())
@@ -56,6 +59,9 @@ impl Demo {
             tab.input.content = content.clone();
         }
         tab.input.add_photos(self.photos.clone());
+        if let Some(pdf) = &self.pdf {
+            tab.input.pdf.start(rt, vec![pdf.clone()]);
+        }
         if self.start && (self.link.is_some() || self.content.is_some()) {
             eprintln!("[demo] Bắt đầu phân tích {}", tab.title());
             tab.start_analyze(rt);

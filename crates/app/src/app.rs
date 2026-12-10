@@ -133,7 +133,15 @@ impl App {
         };
         if self.page != Page::Orders || tab.step != Step::Input || tab.is_busy() {
             self.toast
-                .show("Thả ảnh vào bước 1 của một đơn để thêm ảnh.");
+                .show("Thả ảnh hoặc file PDF vào bước 1 của một đơn.");
+            return;
+        }
+        // A dropped PDF is the customer's form, wherever it lands on step 1.
+        let (pdfs, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| crate::ui::pdf_form::is_pdf(f));
+        if !pdfs.is_empty() {
+            tab.input.pdf.start(&self.rt, pdfs);
+        }
+        if files.is_empty() {
             return;
         }
         let into_card = pos.is_some_and(|p| tab.input.zones.card.is_some_and(|r| r.contains(p)));

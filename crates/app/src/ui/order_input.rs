@@ -10,6 +10,7 @@ use wedding_core::canva::mcp::McpSession;
 use wedding_core::orders::workflow::{TemplateCheck, check_template};
 
 use super::card_ocr::CardOcr;
+use super::pdf_form::PdfForm;
 use super::tiles::{add_tile, choice, photo_tile};
 use super::{Env, is_image, pick_images};
 use crate::runtime::{Runtime, Task};
@@ -41,6 +42,9 @@ pub struct OrderInput {
     pub check: CheckState,
     pub content: String,
     pub card: CardOcr,
+    pub pdf: PdfForm,
+    /// Short message to show as a toast on the next frame (e.g. a PDF form was read).
+    notice: Option<String>,
     pub photos: Vec<PathBuf>,
     pub copy_mode: CopyMode,
     pub zones: DropZones,
@@ -55,6 +59,8 @@ impl Default for OrderInput {
             check: CheckState::Idle,
             content: String::new(),
             card: CardOcr::Idle,
+            pdf: PdfForm::Idle,
+            notice: None,
             photos: Vec::new(),
             copy_mode: CopyMode::Single,
             zones: DropZones::default(),
@@ -67,6 +73,8 @@ pub fn content_kind(text: &str) -> Option<String> {
     let mut kinds = Vec::new();
     if text.contains("docs.google.com/spreadsheets") {
         kinds.push("Google Sheet form");
+    } else if text.contains("Dữ liệu form của khách từ file PDF") {
+        kinds.push("Form PDF");
     } else if !text.trim().is_empty() {
         kinds.push("Tin nhắn");
     }
@@ -130,6 +138,9 @@ impl OrderInput {
     /// debounce fires, so the caller can schedule a repaint.
     pub fn poll(&mut self, rt: &Runtime, mcp: &Arc<McpSession>) -> Option<Duration> {
         self.card.poll();
+        if let Some(message) = self.pdf.poll(&mut self.content) {
+            self.notice = Some(message);
+        }
         if let CheckState::Running { link, task } = &mut self.check {
             if let Some(result) = task.poll() {
                 // A result for a link the user has since changed is stale: ignore it.
@@ -200,6 +211,9 @@ impl OrderInput {
     }
 
     fn content_card(&mut self, ui: &mut Ui, env: &mut Env<'_>, drop_hover: Option<egui::Pos2>) {
+        if let Some(message) = self.notice.take() {
+            env.toast.show(message);
+        }
         let kind = content_kind(&self.content);
         theme::card_head(ui, Some(2), "Nội dung khách gửi", |ui| {
             if let Some(kind) = &kind {
@@ -207,7 +221,7 @@ impl OrderInput {
             }
         });
         ui.label(
-            RichText::new("Dán link Google Sheet form, hoặc dán tin nhắn Zalo/Messenger")
+            RichText::new("Dán link Google Sheet form, tải form PDF, hoặc dán tin nhắn Zalo/Messenger")
                 .size(13.0)
                 .strong(),
         );
@@ -221,6 +235,8 @@ impl OrderInput {
             ui,
             "Sheet cần bật chia sẻ \"Bất kỳ ai có đường liên kết\". Link ảnh Google Drive trong nội dung sẽ được tự tải nếu bạn không chọn ảnh.",
         );
+        ui.add_space(6.0);
+        self.pdf.ui(ui, env.rt);
         let hover = drop_hover.is_some_and(|p| self.zones.card.is_some_and(|r| r.contains(p)));
         self.zones.card = Some(self.card.ui(ui, env, &mut self.content, hover));
     }

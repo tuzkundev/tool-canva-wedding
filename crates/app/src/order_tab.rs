@@ -185,6 +185,8 @@ impl OrderTab {
             Some("Hãy dán link template Canva trước.")
         } else if self.input.card.is_busy() {
             Some("Đang đọc ảnh thiệp, đợi xong rồi bấm lại.")
+        } else if self.input.pdf.is_busy() {
+            Some("Đang đọc form PDF, đợi xong rồi bấm lại.")
         } else if self.input.content.trim().is_empty() && self.input.photos.is_empty() {
             Some("Hãy dán nội dung khách gửi hoặc thêm ảnh.")
         } else {

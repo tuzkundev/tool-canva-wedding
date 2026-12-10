@@ -23,6 +23,12 @@ fn request_body_matches_the_interactions_wire_format() {
 }
 
 #[test]
+fn pdf_is_sent_as_an_inline_document() {
+    let body = build_request_body("gemini-test", &[GeminiPart::Pdf(b"%PDF".to_vec())], &json!({}));
+    assert_eq!(body["input"][0], json!({ "type": "document", "data": "JVBERg==", "mime_type": "application/pdf" }));
+}
+
+#[test]
 fn output_text_concatenates_model_output_text_parts() {
     let interaction = json!({
         "steps": [
