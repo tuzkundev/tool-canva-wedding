@@ -36,19 +36,11 @@ impl CopySide {
     }
 }
 
-/// One shared invitation or one per family.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum CopyMode {
-    Single,
-    Both,
-}
-
-pub fn sides_for(copy_mode: CopyMode) -> Vec<CopySide> {
-    match copy_mode {
-        CopyMode::Both => vec![CopySide::NhaGai, CopySide::NhaTrai],
-        CopyMode::Single => vec![CopySide::Chung],
-    }
+/// The invitations to create from what the user ticked: the ticked families in a fixed order
+/// (Nhà gái, Nhà trai), or the single shared copy when no family is ticked.
+pub fn normalize_sides(chosen: &[CopySide]) -> Vec<CopySide> {
+    let families: Vec<CopySide> = [CopySide::NhaGai, CopySide::NhaTrai].into_iter().filter(|s| chosen.contains(s)).collect();
+    if families.is_empty() { vec![CopySide::Chung] } else { families }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,7 +138,7 @@ static COMMON_FIELD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^(bride|groom)_(name|father|mother|parents?)$|^love_story$").expect("valid regex"));
 
 /// Fills a common field that is empty in one copy from another copy that has it.
-fn share_common_fields(copies: &mut [ExtractedCopy]) {
+pub(crate) fn share_common_fields(copies: &mut [ExtractedCopy]) {
     if copies.len() < 2 {
         return;
     }

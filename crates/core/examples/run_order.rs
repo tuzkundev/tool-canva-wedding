@@ -1,11 +1,11 @@
 //! Runs one real order end to end from the terminal:
-//! `cargo run -p wedding_core --example run_order -- <design link> <content-file> [photo paths...] [--both] [--fill]`
+//! `cargo run -p wedding_core --example run_order -- <design link> <content-file> [photo paths...] [--trai] [--gai] [--both] [--fill]`
 //! Prints progress lines as they arrive, then a compact review summary; `--fill` also creates the
 //! Canva design(s) with the proposed values and placement.
 use std::path::PathBuf;
 
 use tokio::sync::mpsc;
-use wedding_core::ai::extract_content::CopyMode;
+use wedding_core::ai::extract_content::CopySide;
 use wedding_core::canva::mcp::McpSession;
 use wedding_core::orders::progress::{Progress, StepState};
 use wedding_core::orders::workflow::{AnalyzeInput, FillEdits, OrderReview, analyze_order, fill_order};
@@ -73,17 +73,25 @@ fn print_review(review: &OrderReview) {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let both = args.iter().any(|a| a == "--both");
+    // --trai / --gai tick one family, --both ticks the two; none means the single shared copy.
+    let flag = |name: &str| args.iter().any(|a| a == name);
+    let mut sides = Vec::new();
+    if flag("--trai") || flag("--both") {
+        sides.push(CopySide::NhaTrai);
+    }
+    if flag("--gai") || flag("--both") {
+        sides.push(CopySide::NhaGai);
+    }
     let fill = args.iter().any(|a| a == "--fill");
     let positional: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
     let [link, content_file, photos @ ..] = positional.as_slice() else {
-        anyhow::bail!("usage: run_order <design link> <content-file> [photo paths...] [--both] [--fill]");
+        anyhow::bail!("usage: run_order <design link> <content-file> [photo paths...] [--trai] [--gai] [--both] [--fill]");
     };
     let content = std::fs::read_to_string(content_file).map_err(|e| anyhow::anyhow!("Không đọc được {content_file}: {e}"))?;
     let input = AnalyzeInput {
         design_link: link.to_string(),
         content,
-        copy_mode: if both { CopyMode::Both } else { CopyMode::Single },
+        sides,
         photo_paths: photos.iter().map(PathBuf::from).collect(),
     };
 

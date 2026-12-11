@@ -1,6 +1,5 @@
-//! Small step-1 widgets: the "Thêm ảnh" tile, photo tiles with a remove button and the copy-mode choice.
+//! Small step-1 widgets: the "Thêm ảnh" tile, photo tiles with a remove button and the invitation choice.
 use egui::{RichText, Ui};
-use wedding_core::ai::extract_content::CopyMode;
 
 use super::{Env, thumbnails};
 use crate::theme;
@@ -113,9 +112,10 @@ pub fn remove_button(ui: &mut Ui, rect: egui::Rect, tooltip: &str) -> bool {
     response.clicked()
 }
 
-pub fn choice(ui: &mut Ui, current: &mut CopyMode, value: CopyMode, title: &str, sub: &str) {
-    let selected = *current == value;
-    let mut radio_clicked = false;
+/// One selectable tile of "Thiệp cần tạo". `tick` draws a checkbox (several can be on), otherwise a
+/// radio. Returns true when the tile was clicked.
+pub fn choice(ui: &mut Ui, selected: bool, tick: bool, title: &str, sub: &str) -> bool {
+    let mut mark_clicked = false;
     let response = egui::Frame::new()
         .fill(if selected {
             theme::ACCENT_SOFT
@@ -133,9 +133,14 @@ pub fn choice(ui: &mut Ui, current: &mut CopyMode, value: CopyMode, title: &str,
         .corner_radius(egui::CornerRadius::same(10))
         .inner_margin(egui::Margin::symmetric(14, 10))
         .show(ui, |ui| {
-            ui.set_width(250.0);
+            ui.set_width(215.0);
             ui.horizontal(|ui| {
-                radio_clicked = ui.radio(selected, "").clicked();
+                mark_clicked = if tick {
+                    let mut on = selected;
+                    ui.checkbox(&mut on, "").clicked()
+                } else {
+                    ui.radio(selected, "").clicked()
+                };
                 ui.vertical(|ui| {
                     ui.label(RichText::new(title).strong());
                     ui.label(RichText::new(sub).size(12.0).color(theme::MUTED));
@@ -143,15 +148,12 @@ pub fn choice(ui: &mut Ui, current: &mut CopyMode, value: CopyMode, title: &str,
             });
         })
         .response;
-    if radio_clicked
+    mark_clicked
         || ui
             .interact(
                 response.rect,
-                ui.id().with(("copy-mode", title)),
+                ui.id().with(("copy-choice", title)),
                 egui::Sense::click(),
             )
             .clicked()
-    {
-        *current = value;
-    }
 }

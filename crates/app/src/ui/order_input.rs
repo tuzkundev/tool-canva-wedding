@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::{RichText, Ui};
-use wedding_core::ai::extract_content::CopyMode;
+use wedding_core::ai::extract_content::CopySide;
 use wedding_core::canva::mcp::McpSession;
 use wedding_core::orders::workflow::{TemplateCheck, check_template};
 
@@ -46,7 +46,11 @@ pub struct OrderInput {
     /// Short message to show as a toast on the next frame (e.g. a PDF form was read).
     notice: Option<String>,
     pub photos: Vec<PathBuf>,
-    pub copy_mode: CopyMode,
+    /// Ticked invitations; neither ticked means the single shared copy ("Bản chung").
+    pub groom_family: bool,
+    pub bride_family: bool,
+    /// Scroll the invitation choice into view on the next frame (set by the demo pre-fill).
+    pub reveal_choice: bool,
     pub zones: DropZones,
 }
 
@@ -62,7 +66,9 @@ impl Default for OrderInput {
             pdf: PdfForm::Idle,
             notice: None,
             photos: Vec::new(),
-            copy_mode: CopyMode::Single,
+            groom_family: false,
+            bride_family: false,
+            reveal_choice: false,
             zones: DropZones::default(),
         }
     }
@@ -93,6 +99,18 @@ fn file_key(path: &std::path::Path) -> (String, u64) {
 }
 
 impl OrderInput {
+    /// The families ticked in "Thiệp cần tạo" (empty for the shared copy).
+    pub fn sides(&self) -> Vec<CopySide> {
+        let mut sides = Vec::new();
+        if self.groom_family {
+            sides.push(CopySide::NhaTrai);
+        }
+        if self.bride_family {
+            sides.push(CopySide::NhaGai);
+        }
+        sides
+    }
+
     /// Adds image files, skipping ones already added (same name and size, like the web app).
     pub fn add_photos(&mut self, paths: Vec<PathBuf>) {
         let mut known: Vec<(String, u64)> = self.photos.iter().map(|p| file_key(p)).collect();
@@ -295,23 +313,46 @@ impl OrderInput {
     }
 
     fn copies_card(&mut self, ui: &mut Ui) {
-        theme::card_head(ui, Some(4), "Số bản cần tạo", |_| {});
-        ui.horizontal(|ui| {
-            choice(
+        theme::card_head(ui, Some(4), "Thiệp cần tạo", |_| {});
+        // Wraps on a narrow window instead of pushing the last tile off the card.
+        let layout = egui::Layout::left_to_right(egui::Align::TOP).with_main_wrap(true);
+        let tiles = ui.with_layout(layout, |ui| {
+            if choice(
                 ui,
-                &mut self.copy_mode,
-                CopyMode::Single,
-                "1 bản",
-                "Một thiệp chung cho đơn",
-            );
-            choice(
+                self.groom_family,
+                true,
+                "Nhà trai",
+                "Đọc cột Nhà trai của form: lễ thành hôn, giờ, địa điểm nhà trai",
+            ) {
+                self.groom_family = !self.groom_family;
+            }
+            if choice(
                 ui,
-                &mut self.copy_mode,
-                CopyMode::Both,
-                "2 bản",
-                "Nhà gái và nhà trai, mỗi bản địa điểm, giờ riêng",
-            );
+                self.bride_family,
+                true,
+                "Nhà gái",
+                "Đọc cột Nhà gái của form: lễ vu quy, giờ, địa điểm nhà gái",
+            ) {
+                self.bride_family = !self.bride_family;
+            }
+            if choice(
+                ui,
+                !self.groom_family && !self.bride_family,
+                false,
+                "Bản chung",
+                "Một thiệp cho đơn không chia nhà (tin nhắn một lễ chung)",
+            ) {
+                self.groom_family = false;
+                self.bride_family = false;
+            }
         });
+        if std::mem::take(&mut self.reveal_choice) {
+            ui.scroll_to_rect(tiles.response.rect, Some(egui::Align::Center));
+        }
+        theme::hint(
+            ui,
+            "Tích một nhà để tạo thiệp nhà đó, tích cả hai để tạo 2 thiệp. Mỗi thiệp chỉ đọc cột của nhà mình và các dòng chung (tên cô dâu chú rể, bố mẹ hai bên).",
+        );
     }
 }
 

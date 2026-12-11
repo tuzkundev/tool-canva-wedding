@@ -1,7 +1,7 @@
 use serde_json::json;
 use std::collections::BTreeMap;
 use wedding_core::ai::classify_template_images::{TemplateImageInfo, normalize_image_kinds};
-use wedding_core::ai::extract_content::{CopyMode, CopySide, sides_for};
+use wedding_core::ai::extract_content::CopySide;
 use wedding_core::ai::map_template_text::{MappedCopy, normalize_text_mapping};
 use wedding_core::canva::design_structure::TemplateText;
 use wedding_core::orders::written_text_check::looks_like_sample_details;
@@ -32,7 +32,7 @@ fn text_mapping_keeps_known_boxes_drops_unchanged_text_and_unknown_ids() {
             "unmatched": ["Lễ ăn hỏi 15/12", ""],
         }),
         &texts(),
-        &sides_for(CopyMode::Both),
+        &[CopySide::NhaGai, CopySide::NhaTrai],
     );
     assert_eq!(
         result.copies[0],

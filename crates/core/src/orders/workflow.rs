@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use anyhow::{Context, anyhow};
 use futures::StreamExt;
+use futures::future::try_join_all;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
@@ -22,7 +23,9 @@ use super::store::{
 };
 use super::written_text_check::looks_like_sample_details;
 use crate::ai::classify_photos::classify_photos;
-use crate::ai::extract_content::{CopyMode, CopySide, extract_content, sides_for};
+use crate::ai::extract_content::{CopySide, Extraction, extract_content, normalize_sides, share_common_fields};
+use crate::ai::map_template_text::TextMapping;
+use crate::forms::side_view::{focus_on_side, has_side_columns};
 use crate::ai::map_template_text::map_template_text;
 use crate::ai::read_invitation_card::{CardItem, read_invitation_card};
 use crate::canva::api::{create_design_autofill, get_design_dataset, upload_asset};
@@ -65,7 +68,8 @@ pub struct AnalyzeInput {
     pub design_link: String,
     /// The customer's message or a Google Sheet form link.
     pub content: String,
-    pub copy_mode: CopyMode,
+    /// The invitations the user ticked: Nhà trai and/or Nhà gái, or none for the single shared copy.
+    pub sides: Vec<CopySide>,
     /// Photos the user picked. Only read, never moved or deleted.
     pub photo_paths: Vec<PathBuf>,
 }
@@ -339,7 +343,7 @@ async fn analyze_into(
         steps.prepare_photos.run(prepare_all(&files, &dir, &steps.prepare_photos)).await?
     };
 
-    let sides = sides_for(input.copy_mode);
+    let sides = normalize_sides(&input.sides);
     let thumbs: Vec<Vec<u8>> = prepared.iter().map(|(thumb, _, _)| thumb.clone()).collect();
     let classify = async {
         if thumbs.is_empty() {
@@ -356,7 +360,10 @@ async fn analyze_into(
             .await
     };
     let (plan, classes) = tokio::join!(plan_template(&template, content, &sides, mcp, steps), classify);
-    let (plan, classes) = (plan?, classes?);
+    let (mut plan, classes) = (plan?, classes?);
+    if sides == [CopySide::Chung] && has_side_columns(content) {
+        plan.warnings.push(SHARED_COPY_OF_SIDED_FORM.to_string());
+    }
 
     let photos: Vec<OrderPhoto> = prepared
         .iter()
@@ -401,7 +408,7 @@ async fn analyze_into(
         photos,
         copies: plan.copies,
         unmatched: plan.unmatched,
-        content_checks: find_lunar_mismatches(content),
+        content_checks: unique(sides.iter().flat_map(|&side| find_lunar_mismatches(&focus_on_side(content, side)))),
         photo_links: find_photo_links(content),
         photo_source,
         assignment,
@@ -449,6 +456,45 @@ struct TemplatePlan {
     template_map: Option<MapStatus>,
 }
 
+const SHARED_COPY_OF_SIDED_FORM: &str = "Form của khách có cột Nhà trai và cột Nhà gái nhưng bạn chọn Bản chung, nên AI đọc lẫn cả hai cột. Quay lại bước 1 và chọn Nhà trai hoặc Nhà gái để thiệp chỉ lấy thông tin của nhà đó.";
+
+/// Keeps the first occurrence of each item, in order.
+fn unique(items: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    items.into_iter().filter(|item| seen.insert(item.clone())).collect()
+}
+
+/// The content each copy reads. `None` when no copy needs its own view (no family columns, or the
+/// shared copy), so one AI request can serve every copy.
+fn side_views(content: &str, sides: &[CopySide]) -> Option<Vec<String>> {
+    let views: Vec<String> = sides.iter().map(|&side| focus_on_side(content, side)).collect();
+    views.iter().any(|view| view != content).then_some(views)
+}
+
+/// `extract_content`, with one request per family when the form has family columns: each request
+/// sees only that family's column plus the shared rows.
+async fn extract_for_sides(content: &str, fields: &[String], sides: &[CopySide]) -> anyhow::Result<Extraction> {
+    let Some(views) = side_views(content, sides) else { return extract_content(content, fields, sides).await };
+    let parts = try_join_all(sides.iter().zip(&views).map(|(side, view)| extract_content(view, fields, std::slice::from_ref(side)))).await?;
+    let mut copies: Vec<_> = parts.iter().flat_map(|part| part.copies.clone()).collect();
+    share_common_fields(&mut copies);
+    Ok(Extraction { copies, unmatched: unique(parts.into_iter().flat_map(|part| part.unmatched)) })
+}
+
+/// `map_template_text`, with one request per family when the form has family columns. Each request
+/// also gets only the dates written for that family.
+async fn map_for_sides(content: &str, texts: &[TemplateText], sides: &[CopySide]) -> anyhow::Result<TextMapping> {
+    let Some(views) = side_views(content, sides) else { return map_template_text(content, texts, &find_date_facts(content), sides).await };
+    let parts = try_join_all(sides.iter().zip(&views).map(|(side, view)| async move {
+        map_template_text(view, texts, &find_date_facts(view), std::slice::from_ref(side)).await
+    }))
+    .await?;
+    Ok(TextMapping {
+        copies: parts.iter().flat_map(|part| part.copies.clone()).collect(),
+        unmatched: unique(parts.into_iter().flat_map(|part| part.unmatched)),
+    })
+}
+
 struct TextPlan {
     text_fields: Vec<String>,
     field_labels: BTreeMap<String, String>,
@@ -470,9 +516,9 @@ async fn plan_texts(design_id: &str, texts: &[TemplateText], content: &str, side
             if ai_texts.is_empty() {
                 return Ok(None);
             }
-            map_template_text(content, &ai_texts, &find_date_facts(content), sides).await.map(Some)
+            map_for_sides(content, &ai_texts, sides).await.map(Some)
         };
-        let (extraction, ai_mapping) = tokio::join!(extract_content(content, &fields, sides), ai);
+        let (extraction, ai_mapping) = tokio::join!(extract_for_sides(content, &fields, sides), ai);
         let (extraction, ai_mapping) = (extraction?, ai_mapping?);
         let fill = fill_from_map(&map, &extraction.copies, ai_mapping.as_ref());
         return Ok(TextPlan {
@@ -483,7 +529,7 @@ async fn plan_texts(design_id: &str, texts: &[TemplateText], content: &str, side
             template_map: MapStatus::Approved,
         });
     }
-    let mut mapping = map_template_text(content, texts, &find_date_facts(content), sides).await?;
+    let mut mapping = map_for_sides(content, texts, sides).await?;
     // Boxes left unchanged that still hold dates, emails, phone numbers or a long story almost surely
     // carry the sample couple's details: flag them so the user does not ship them by mistake.
     for copy in &mut mapping.copies {
@@ -525,7 +571,7 @@ async fn plan_template(
             let extraction = steps
                 .read_content
                 .run(async {
-                    let extraction = extract_content(content, text_fields, sides).await?;
+                    let extraction = extract_for_sides(content, text_fields, sides).await?;
                     steps.read_content.detail(format!("{} trường chữ", text_fields.len()));
                     Ok(extraction)
                 })
@@ -931,7 +977,7 @@ pub async fn read_card(paths: &[PathBuf]) -> anyhow::Result<Vec<CardItem>> {
     if paths.len() > MAX_CARD_IMAGES {
         anyhow::bail!("Chọn tối đa {MAX_CARD_IMAGES} ảnh thiệp.");
     }
-    let images = futures::future::try_join_all(paths.iter().map(|path| async move {
+    let images = try_join_all(paths.iter().map(|path| async move {
         to_upload_jpeg(path, CARD_OCR_SIZE)
             .await
             .map(|(bytes, _, _)| bytes)

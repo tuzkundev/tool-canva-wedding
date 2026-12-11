@@ -199,7 +199,7 @@ impl OrderTab {
         let input = AnalyzeInput {
             design_link: self.input.link.trim().to_string(),
             content: self.input.content.clone(),
-            copy_mode: self.input.copy_mode,
+            sides: self.input.sides(),
             photo_paths: self.input.photos.clone(),
         };
         let mcp = self.mcp.clone();

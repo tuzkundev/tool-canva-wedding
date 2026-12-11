@@ -181,7 +181,9 @@ Mỗi đơn là một tab ở hàng trên cùng. Bấm **+ Đơn mới** để m
    - Nếu nội dung (tin nhắn hoặc form) có link thư mục Google Drive, bạn không cần chọn ảnh. Công cụ tự tải tối đa 100 ảnh từ link.
    - Nếu không có link, hoặc link không tải được, hãy kéo thả ảnh vào. Gửi dư cũng được.
    - Nếu bạn đã chọn ảnh, công cụ chỉ dùng ảnh bạn chọn và bỏ qua link.
-4. Chọn **1 bản** hoặc **2 bản (nhà gái + nhà trai)**.
+4. Ở mục **Thiệp cần tạo**, chọn thiệp của nhà nào:
+   - **Nhà trai** hoặc **Nhà gái**: tích một nhà để tạo thiệp của nhà đó, tích cả hai để tạo 2 thiệp trong một lần chạy. Khi form (Google Sheet hoặc PDF) có cột Nhà trai và cột Nhà gái, mỗi thiệp chỉ đọc cột của nhà mình: ngày, giờ, địa điểm, timeline, câu chuyện của nhà kia không được đưa cho AI, nên không thể bị điền lẫn. Các dòng dùng chung vẫn được đọc cho cả hai thiệp: dòng khách chỉ ghi ở một cột (tên cô dâu, tên chú rể, link ảnh) và dòng tên bố mẹ (cột Nhà trai là bố mẹ chú rể, cột Nhà gái là bố mẹ cô dâu, thiệp nào cũng in cả hai bên).
+   - **Bản chung**: một thiệp cho đơn không chia nhà, ví dụ khách nhắn tin một lễ chung. Nếu chọn Bản chung cho form có hai cột, AI đọc cả hai cột và màn xem lại sẽ nhắc bạn quay lại chọn nhà.
 5. Bấm **Đọc nội dung & chọn ảnh**, rồi đợi khoảng 30–90 giây. Trong lúc chờ, tab hiện danh sách từng bước: ✓ đã xong (kèm thời gian), ⟳ đang chạy (kèm tiến độ như 18/40), · chưa tới, "bỏ qua" cho bước không cần. Khi cả nhóm dùng nhiều, Gemini gói miễn phí có thể hết lượt: bước đó hiện "đang chờ lượt Gemini Ns" và app tự chạy tiếp, không cần bấm lại. Trong lúc đó bạn có thể chuyển sang tab khác làm đơn khác.
 6. Xem lại kết quả. Ở đầu phần xem lại, công cụ có thể hiện hai loại nhắc nhở:
    - **Cần kiểm tra lại với khách:** khi ngày âm khách tự ghi, ví dụ "18/12/2026 (11/11 Bính Ngọ)", không khớp với lịch âm Việt Nam. Thiệp luôn dùng ngày âm do công cụ tính, nhưng bạn nên hỏi lại khách xem ngày dương có đúng không.
@@ -226,7 +228,7 @@ cargo run --release -p wedding_core --example smoke -- gemini   # gọi Gemini
 cargo run --release -p wedding_core --example smoke -- canva    # kiểm tra kết nối Canva
 cargo run --release -p wedding_core --example smoke -- kv       # mẫu dùng chung có bật không
 cargo run --release -p wedding_core --example smoke -- card ảnh-thiệp.jpg
-cargo run --release -p wedding_core --example run_order -- <link template> <file nội dung> [ảnh...] [--both] [--fill]
+cargo run --release -p wedding_core --example run_order -- <link template> <file nội dung> [ảnh...] [--trai] [--gai] [--fill]
 ```
 
-`run_order --fill` tạo một design thật trong tài khoản Canva chung.
+`--trai` và `--gai` chọn thiệp cần tạo (không ghi là Bản chung). `run_order --fill` tạo design thật trong tài khoản Canva chung.
