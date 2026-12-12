@@ -153,7 +153,7 @@ impl MapEditor {
         }
         self.sample_values(ui);
         ui.horizontal(|ui| {
-            ui.checkbox(&mut self.only_active, "Ẩn ô \"Giữ nguyên\"");
+            theme::checkbox(ui, &mut self.only_active, "Ẩn ô \"Giữ nguyên\"");
             theme::hint(ui, &self.summary());
         });
         ui.add_space(4.0);
@@ -193,6 +193,7 @@ impl MapEditor {
                                 .add(
                                     egui::TextEdit::singleline(&mut value)
                                         .hint_text(hint)
+                                        .margin(theme::INPUT_MARGIN)
                                         .desired_width(320.0),
                                 )
                                 .changed()
@@ -212,13 +213,7 @@ impl MapEditor {
     fn box_ui(&mut self, ui: &mut Ui, i: usize) {
         let design_id = self.view.map.design_id.clone();
         let mut recheck = false;
-        egui::Frame::new()
-            .fill(theme::SURFACE_2)
-            .stroke(egui::Stroke::new(1.0, theme::LINE))
-            .corner_radius(egui::CornerRadius::same(10))
-            .inner_margin(egui::Margin::same(12))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
+        theme::panel(ui, |ui| {
                 let left = (ui.available_width() * 0.4).max(200.0);
                 ui.horizontal_top(|ui| {
                     let b = &self.view.map.boxes[i];
@@ -272,6 +267,7 @@ fn pattern_ui(ui: &mut Ui, b: &mut MapBox, id: egui::Id) -> bool {
             egui::TextEdit::multiline(pattern)
                 .id(id)
                 .desired_rows(rows)
+                .margin(theme::INPUT_MARGIN)
                 .desired_width(f32::INFINITY),
         )
         .changed();

@@ -2,34 +2,26 @@
 //! photo, or drag a photo from the pool onto a slot; a photo already used elsewhere swaps places.
 use egui::{RichText, Ui};
 use wedding_core::orders::store::OrderMode;
-use wedding_core::photos::Orientation;
 use wedding_core::photos::slot_assignment::ImageSlot;
 
-use super::tiles::remove_button;
+use super::photo_slot::slot_ui;
 use super::review::ReviewState;
 use super::{Env, thumbnails};
-use crate::theme::{self, Tone};
+use crate::effects::{self, Elevation};
+use crate::theme::{self, Tone, Weight, font_medium};
+use crate::anim;
 
-const SLOT_WIDTH: f32 = 112.0;
+pub(super) const SLOT_WIDTH: f32 = 112.0;
 const POOL_SIZE: f32 = 96.0;
 
 /// Drag-and-drop payload: a photo id from the pool.
 #[derive(Clone)]
-struct DraggedPhoto(String);
+pub(super) struct DraggedPhoto(pub(super) String);
 
-enum Action {
+pub(super) enum Action {
     Select(String),
     Clear(String),
     Place(String, Option<String>),
-}
-
-fn slot_title(slot: &ImageSlot, index: usize) -> String {
-    let shape = match slot.orientation {
-        Some(Orientation::Portrait) => " · dọc",
-        Some(Orientation::Landscape) => " · ngang",
-        _ => "",
-    };
-    format!("Ảnh {}{shape}", index + 1)
 }
 
 /// Slots grouped in first-seen order by "Phần N" (no-label mode), "Slide N" or non-conforming.
@@ -58,6 +50,9 @@ fn groups(state: &ReviewState) -> Vec<(String, Vec<ImageSlot>)> {
 }
 
 pub fn ui(ui: &mut Ui, state: &mut ReviewState, env: &mut Env<'_>) {
+    if std::mem::take(&mut state.reveal_photos) {
+        ui.scroll_to_cursor(Some(egui::Align::TOP));
+    }
     let slots = &state.review.image_slots;
     let filled = slots
         .iter()
@@ -77,7 +72,7 @@ pub fn ui(ui: &mut Ui, state: &mut ReviewState, env: &mut Env<'_>) {
     );
     let mut actions = Vec::new();
     if slots.is_empty() {
-        theme::hint(ui, "Template này không có ô ảnh nào để thay.");
+        theme::empty_state(ui, "Template này không có ô ảnh nào để thay.");
     }
     for (title, slots) in groups(state) {
         let mut themes: Vec<String> = Vec::new();
@@ -95,7 +90,7 @@ pub fn ui(ui: &mut Ui, state: &mut ReviewState, env: &mut Env<'_>) {
         }
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(&title).strong());
+            ui.label(RichText::new(&title).medium().color(theme::TEXT));
             if !themes.is_empty() {
                 ui.label(
                     RichText::new(themes.join(", "))
@@ -132,126 +127,13 @@ pub fn ui(ui: &mut Ui, state: &mut ReviewState, env: &mut Env<'_>) {
     }
 }
 
-fn slot_ui(
-    ui: &mut Ui,
-    state: &ReviewState,
-    env: &mut Env<'_>,
-    slot: &ImageSlot,
-    index: usize,
-    actions: &mut Vec<Action>,
-) {
-    let photo = state
-        .assignments
-        .get(&slot.name)
-        .and_then(|p| state.photo(p));
-    let fit = photo.and_then(|p| state.tone_fit(&slot.name, &p.photo.id));
-    let bad_tone = fit.is_some_and(|(_, bad)| bad);
-    let sample_tone = state
-        .review
-        .tone
-        .as_ref()
-        .and_then(|t| t.slots.get(&slot.name))
-        .cloned();
-    let selected = state.selected_slot.as_deref() == Some(slot.name.as_str());
-    let frame_h = if slot.orientation == Some(Orientation::Landscape) {
-        SLOT_WIDTH * 3.0 / 4.0
-    } else {
-        SLOT_WIDTH * 4.0 / 3.0
-    };
-    ui.vertical(|ui| {
-        ui.set_width(SLOT_WIDTH);
-        let (rect, response) =
-            ui.allocate_exact_size(egui::vec2(SLOT_WIDTH, frame_h), egui::Sense::click());
-        let drop_hover = response.dnd_hover_payload::<DraggedPhoto>().is_some();
-        match photo {
-            Some(p) => thumbnails::paint_photo(ui, rect, &p.thumb_path, env.thumbs, env.rt, 10),
-            None => {
-                ui.painter().rect_filled(
-                    rect,
-                    egui::CornerRadius::same(10),
-                    egui::Color32::from_rgb(0xec, 0xe6, 0xdf),
-                );
-                ui.painter().text(
-                    rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    "Trống",
-                    egui::FontId::proportional(12.0),
-                    theme::MUTED,
-                );
-            }
-        }
-        let border = if selected || drop_hover {
-            Some(theme::ACCENT)
-        } else if bad_tone {
-            Some(theme::DANGER)
-        } else {
-            None
-        };
-        if let Some(color) = border {
-            ui.painter().rect_stroke(
-                rect,
-                egui::CornerRadius::same(10),
-                egui::Stroke::new(2.5, color),
-                egui::StrokeKind::Inside,
-            );
-        }
-        let tooltip = match (photo, bad_tone, &sample_tone) {
-            (Some(p), true, _) => tone_reason(state, &slot.name, &p.photo.id),
-            (_, _, Some(t)) => format!("Mẫu: {t}"),
-            _ => slot.name.clone(),
-        };
-        if let Some(payload) = response.dnd_release_payload::<DraggedPhoto>() {
-            actions.push(Action::Place(payload.0.clone(), Some(slot.name.clone())));
-        } else if response.on_hover_text(tooltip).clicked() {
-            actions.push(Action::Select(slot.name.clone()));
-        }
-        if photo.is_some() && remove_button(ui, rect, &format!("Bỏ ảnh khỏi ô {}", slot.name))
-        {
-            actions.push(Action::Clear(slot.name.clone()));
-        }
-        if bad_tone {
-            theme::chip(ui, "Lệch tone", Tone::Bad);
-        }
-        ui.label(
-            RichText::new(slot_title(slot, index))
-                .size(11.0)
-                .color(theme::MUTED),
-        );
-        if let Some(t) = sample_tone {
-            ui.label(
-                RichText::new(format!("mẫu: {t}"))
-                    .size(10.0)
-                    .color(theme::MUTED),
-            );
-        }
-    });
-}
-
-fn tone_reason(state: &ReviewState, slot: &str, photo: &str) -> String {
-    let tone = state.review.tone.as_ref();
-    let s = tone
-        .and_then(|t| t.slots.get(slot))
-        .cloned()
-        .unwrap_or_default();
-    let p = tone
-        .and_then(|t| t.photos.get(photo))
-        .cloned()
-        .unwrap_or_default();
-    format!("Mẫu: {s} · ảnh này: {p}")
-}
-
 fn pool_ui(ui: &mut Ui, state: &mut ReviewState, env: &mut Env<'_>, actions: &mut Vec<Action>) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Kho ảnh").strong());
+        ui.label(RichText::new("Kho ảnh").size(15.0).medium().color(theme::TEXT));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .selectable_label(state.unused_only, "Chưa dùng")
-                .clicked()
-            {
-                state.unused_only = true;
-            }
-            if ui.selectable_label(!state.unused_only, "Tất cả").clicked() {
-                state.unused_only = false;
+            let selected = usize::from(state.unused_only);
+            if let Some(clicked) = theme::segmented(ui, "pool-filter", &["Tất cả", "Chưa dùng"], selected) {
+                state.unused_only = clicked == 1;
             }
         });
     });
@@ -285,7 +167,7 @@ fn pool_ui(ui: &mut Ui, state: &mut ReviewState, env: &mut Env<'_>, actions: &mu
         photos.sort_by(|a, b| distance(&a.photo.id).total_cmp(&distance(&b.photo.id)));
     }
     if photos.is_empty() {
-        theme::hint(ui, "Mọi ảnh đều đang được dùng.");
+        theme::empty_state(ui, "Mọi ảnh đều đang được dùng.");
         return;
     }
     rows(ui, &photos, POOL_SIZE, |ui, p| {
@@ -312,44 +194,50 @@ fn pool_ui(ui: &mut Ui, state: &mut ReviewState, env: &mut Env<'_>, actions: &mu
             egui::Sense::click_and_drag(),
         );
         response.dnd_set_drag_payload(DraggedPhoto(id.clone()));
-        thumbnails::paint_photo(ui, rect, &p.thumb_path, env.thumbs, env.rt, 8);
+        let radius = egui::CornerRadius::same(theme::R_THUMB);
+        let hover = anim::tween_bool(
+            ui.ctx(),
+            response.id.with("hover"),
+            response.hovered() || response.dragged(),
+            anim::FAST,
+        );
+        let rect = rect.translate(egui::vec2(0.0, -2.0 * hover));
+        if hover > 0.0 {
+            ui.painter()
+                .add(effects::shadow(rect, theme::R_THUMB, Elevation::Raised, hover));
+        }
+        thumbnails::paint_photo(ui, rect, &p.thumb_path, env.thumbs, env.rt, theme::R_THUMB);
         if used {
-            ui.painter().rect_filled(
-                rect,
-                egui::CornerRadius::same(8),
-                egui::Color32::from_white_alpha(90),
-            );
-            let badge = egui::Rect::from_min_size(
-                rect.left_top() + egui::vec2(5.0, 5.0),
-                egui::vec2(62.0, 16.0),
-            );
-            ui.painter().rect_filled(
-                badge,
-                egui::CornerRadius::same(8),
-                theme::TEXT.gamma_multiply(0.8),
-            );
-            ui.painter().text(
-                badge.center(),
-                egui::Align2::CENTER_CENTER,
-                "Đang dùng",
-                egui::FontId::proportional(10.0),
+            ui.painter()
+                .rect_filled(rect, radius, theme::VEIL);
+            let text = ui.painter().layout_no_wrap(
+                "Đang dùng".to_string(),
+                font_medium(10.0),
                 egui::Color32::WHITE,
             );
+            let badge = egui::Rect::from_min_size(
+                rect.left_top() + egui::vec2(6.0, 6.0),
+                text.size() + egui::vec2(14.0, 6.0),
+            );
+            ui.painter()
+                .rect_filled(badge, egui::CornerRadius::same(255), theme::TEXT.gamma_multiply(0.82));
+            ui.painter()
+                .galley(badge.center() - text.size() / 2.0, text, egui::Color32::WHITE);
         }
         if let Some((_, bad)) = fit {
-            let c = rect.right_top() + egui::vec2(-11.0, 11.0);
+            let c = rect.right_top() + egui::vec2(-12.0, 12.0);
             ui.painter().circle(
                 c,
                 6.0,
-                if bad { theme::DANGER } else { theme::OK },
+                if bad { theme::DANGER_BRIGHT } else { theme::OK_BRIGHT },
                 egui::Stroke::new(2.0, egui::Color32::WHITE),
             );
         }
-        if response.hovered() || response.dragged() {
+        if hover > 0.0 {
             ui.painter().rect_stroke(
                 rect,
-                egui::CornerRadius::same(8),
-                egui::Stroke::new(2.0, theme::ACCENT),
+                radius,
+                egui::Stroke::new(2.0, theme::ACCENT.gamma_multiply(hover)),
                 egui::StrokeKind::Inside,
             );
         }
@@ -390,19 +278,22 @@ fn drag_preview(ui: &mut Ui, p: &wedding_core::orders::workflow::ReviewPhoto, en
     let Some(texture) = env.thumbs.get(ui.ctx(), env.rt, &p.thumb_path) else {
         return;
     };
-    let rect = egui::Rect::from_center_size(pos, egui::vec2(72.0, 72.0));
+    // The ghost grows as it is picked up and floats above everything with a deep shadow.
+    let lifted = anim::appear(ui.ctx(), egui::Id::new("dragged-photo-lift"), 0.0, anim::FAST);
+    let size = anim::lerp(60.0, 84.0, lifted);
+    let rect = egui::Rect::from_center_size(pos + egui::vec2(0.0, -6.0 * lifted), egui::Vec2::splat(size));
     let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("dragged-photo"));
     let painter = ui.ctx().layer_painter(layer);
-    painter.image(
-        texture.id(),
-        rect,
-        thumbnails::cover_uv(rect, &texture),
-        egui::Color32::WHITE,
+    let radius = egui::CornerRadius::same(theme::R_THUMB);
+    painter.add(effects::shadow(rect, theme::R_THUMB, Elevation::Floating, lifted));
+    painter.add(
+        egui::epaint::RectShape::filled(rect, radius, egui::Color32::WHITE.gamma_multiply(0.94))
+            .with_texture(texture.id(), thumbnails::cover_uv(rect, &texture)),
     );
     painter.rect_stroke(
         rect,
-        egui::CornerRadius::ZERO,
-        egui::Stroke::new(2.0, theme::ACCENT),
+        radius,
+        egui::Stroke::new(2.0, egui::Color32::WHITE),
         egui::StrokeKind::Inside,
     );
 }

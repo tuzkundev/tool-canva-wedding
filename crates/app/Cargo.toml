@@ -16,6 +16,9 @@ image = { version = "0.25.9", default-features = false, features = ["jpeg", "png
 notify-rust = "4.17.0"
 open = "5.4.5"
 rfd = "0.17.2"
+# Reads face names and glyph coverage of system fonts before handing them to egui (already in the
+# dependency tree through egui's font rasteriser).
+ttf-parser = "0.25.1"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "sync", "time", "macros"] }
 wedding_core = { path = "../core" }
 

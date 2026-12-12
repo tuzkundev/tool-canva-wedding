@@ -6,6 +6,7 @@ use egui::{ColorImage, TextureHandle, TextureOptions};
 use wedding_core::photos::prep::{apply_orientation, exif_orientation};
 
 use crate::runtime::{Runtime, Task};
+use crate::{anim, effects, theme};
 
 const MAX_SIDE: u32 = 360;
 
@@ -75,10 +76,11 @@ impl Thumbnails {
 }
 
 /// Paints `texture` so it covers `rect` (centre crop), like CSS `object-fit: cover`.
-pub fn paint_cover(ui: &egui::Ui, rect: egui::Rect, texture: &TextureHandle, radius: u8) {
+pub fn paint_cover(ui: &egui::Ui, rect: egui::Rect, texture: &TextureHandle, radius: u8, opacity: f32) {
     egui::Image::from_texture(egui::load::SizedTexture::from_handle(texture))
         .uv(cover_uv(rect, texture))
         .corner_radius(egui::CornerRadius::same(radius))
+        .tint(egui::Color32::WHITE.gamma_multiply(opacity))
         .paint_at(ui, rect);
 }
 
@@ -101,7 +103,8 @@ pub fn cover_uv(rect: egui::Rect, texture: &TextureHandle) -> egui::Rect {
     }
 }
 
-/// Paints a thumbnail of `path` into `rect`: the photo, a spinner while loading, or the file name.
+/// Paints a thumbnail of `path` into `rect`: a shimmer skeleton while it loads, then the photo
+/// fading in over it, or the file name when the file cannot be shown.
 pub fn paint_photo(
     ui: &mut egui::Ui,
     rect: egui::Rect,
@@ -110,30 +113,33 @@ pub fn paint_photo(
     rt: &Runtime,
     radius: u8,
 ) {
-    ui.painter().rect_filled(
-        rect,
-        egui::CornerRadius::same(radius),
-        egui::Color32::from_rgb(0xec, 0xe6, 0xdf),
-    );
-    if let Some(texture) = thumbs.get(ui.ctx(), rt, path) {
-        paint_cover(ui, rect, &texture, radius);
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let corner = egui::CornerRadius::same(radius);
+    let ctx = ui.ctx().clone();
+    if let Some(texture) = thumbs.get(&ctx, rt, path) {
+        let shown = anim::appear(&ctx, egui::Id::new(("thumb", path)), 0.0, anim::BASE);
+        if shown < 1.0 {
+            ui.painter().rect_filled(rect, corner, theme::SKELETON);
+        }
+        paint_cover(ui, rect, &texture, radius, shown);
     } else if thumbs.is_loading(path) {
-        egui::Spinner::new().size(16.0).paint_at(
-            ui,
-            egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
-        );
+        effects::shimmer(ui.painter(), rect, f32::from(radius), anim::now(&ctx));
+        anim::smooth(&ctx);
     } else {
+        ui.painter().rect_filled(rect, corner, theme::SKELETON);
         let name = path
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
         let galley = ui.painter().layout(
             name,
-            egui::FontId::proportional(11.0),
-            crate::theme::MUTED,
+            theme::font_regular(11.0),
+            theme::MUTED,
             rect.width() - 8.0,
         );
         let pos = rect.center() - galley.size() / 2.0;
-        ui.painter().galley(pos, galley, crate::theme::MUTED);
+        ui.painter().galley(pos, galley, theme::MUTED);
     }
 }

@@ -8,7 +8,8 @@ use wedding_core::orders::workflow::read_card;
 
 use super::{Env, is_image, pick_images};
 use crate::runtime::{Runtime, Task};
-use crate::theme::{self, Tone};
+use crate::theme::{self, Tone, Weight};
+use crate::anim;
 
 const MAX_CARD_PHOTOS: usize = 6;
 const THUMB: f32 = 64.0;
@@ -109,40 +110,25 @@ impl CardOcr {
         content: &mut String,
         drop_hover: bool,
     ) -> egui::Rect {
-        let stroke = if drop_hover {
-            egui::Stroke::new(1.5, theme::ACCENT)
-        } else {
-            egui::Stroke::new(1.0, theme::LINE_STRONG)
-        };
-        let fill = if drop_hover {
-            theme::ACCENT_SOFT
-        } else {
-            theme::SURFACE_2
-        };
-        egui::Frame::new()
-            .fill(fill)
-            .stroke(stroke)
-            .corner_radius(egui::CornerRadius::same(10))
-            .inner_margin(egui::Margin::same(14))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width((ui.available_width() - 140.0).max(120.0));
-                        ui.label(RichText::new("Khách gửi ảnh thiệp giấy?").strong());
-                        theme::hint(ui, "Tải ảnh thiệp (mặt trước, mặt sau) lên, AI đọc thông tin để bạn chọn mục nào đưa vào nội dung.");
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if theme::small_ghost(ui, "Đọc ảnh thiệp", !self.is_busy()).clicked() {
-                            let picked = pick_images("Chọn ảnh thiệp giấy");
-                            self.start(env.rt, picked);
-                        }
-                    });
+        ui.add_space(4.0);
+        theme::drop_zone(ui, "card-ocr", drop_hover, |ui| {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width((ui.available_width() - 140.0).max(120.0));
+                    ui.label(RichText::new("Khách gửi ảnh thiệp giấy?").medium());
+                    theme::hint(ui, "Tải ảnh thiệp (mặt trước, mặt sau) lên, AI đọc thông tin để bạn chọn mục nào đưa vào nội dung.");
                 });
-                self.body(ui, env, content);
-            })
-            .response
-            .rect
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if theme::small_ghost(ui, "Đọc ảnh thiệp", !self.is_busy()).clicked() {
+                        let picked = pick_images("Chọn ảnh thiệp giấy");
+                        self.start(env.rt, picked);
+                    }
+                });
+            });
+            self.body(ui, env, content);
+        })
+        .response
+        .rect
     }
 
     fn thumbs(&self, ui: &mut Ui, env: &mut Env<'_>) {
@@ -159,7 +145,7 @@ impl CardOcr {
             for file in &files {
                 let (rect, response) =
                     ui.allocate_exact_size(egui::vec2(THUMB, THUMB), egui::Sense::click());
-                super::thumbnails::paint_photo(ui, rect, file, env.thumbs, env.rt, 6);
+                super::thumbnails::paint_photo(ui, rect, file, env.thumbs, env.rt, theme::R_CONTROL);
                 if response.on_hover_text(file.display().to_string()).clicked() {
                     super::open_url(env.toast, &file.display().to_string());
                 }
@@ -198,25 +184,30 @@ impl CardOcr {
                         items.len()
                     ),
                 );
-                egui::Grid::new(ui.id().with("ocr-items"))
-                    .num_columns(3)
-                    .spacing([10.0, 4.0])
-                    .striped(false)
-                    .show(ui, |ui| {
-                        for (item, on) in items.iter().zip(checked.iter_mut()) {
-                            ui.checkbox(on, "");
+                let label_width = (ui.available_width() * 0.3).clamp(110.0, 220.0);
+                for (i, (item, on)) in items.iter().zip(checked.iter_mut()).enumerate() {
+                    anim::enter(ui, ui.id().with(("ocr-item", i)), 0.03 * i as f32, |ui| {
+                        ui.horizontal_top(|ui| {
+                            theme::checkbox(ui, on, "");
                             let style = |t: &str| {
                                 if *on {
-                                    RichText::new(t)
+                                    RichText::new(t).color(theme::TEXT)
                                 } else {
                                     RichText::new(t).strikethrough().color(theme::MUTED)
                                 }
                             };
-                            ui.label(style(&item.label).strong().size(13.0));
-                            ui.label(style(&item.value).size(13.0));
-                            ui.end_row();
-                        }
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(label_width, 0.0),
+                                egui::Layout::top_down(egui::Align::Min),
+                                |ui| {
+                                    ui.set_width(label_width);
+                                    ui.label(style(&item.label).medium().size(13.0));
+                                },
+                            );
+                            ui.add(egui::Label::new(style(&item.value).size(13.0)).wrap());
+                        });
                     });
+                }
                 let n = checked.iter().filter(|c| **c).count();
                 ui.horizontal(|ui| {
                     let all = n == checked.len();

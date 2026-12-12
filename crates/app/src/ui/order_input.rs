@@ -4,14 +4,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use egui::{RichText, Ui};
+use egui::Ui;
 use wedding_core::ai::extract_content::CopySide;
 use wedding_core::canva::mcp::McpSession;
 use wedding_core::orders::workflow::{TemplateCheck, check_template};
 
 use super::card_ocr::CardOcr;
 use super::pdf_form::PdfForm;
-use super::tiles::{add_tile, choice, photo_tile};
+use super::template_info::template_info;
+use super::tiles::{CHOICE_WIDTH, add_tile, choice, photo_tile};
 use super::{Env, is_image, pick_images};
 use crate::runtime::{Runtime, Task};
 use crate::theme::{self, Tone};
@@ -198,21 +199,23 @@ impl OrderInput {
             "Dán link template, nội dung khách gửi và ảnh. Công cụ sẽ đọc, chọn ảnh và để bạn xem lại trước khi điền.",
         );
         theme::card(ui, |ui| self.template_card(ui, env, mcp));
-        ui.add_space(10.0);
+        ui.add_space(theme::CARD_GAP);
         theme::card(ui, |ui| self.content_card(ui, env, drop_hover));
-        ui.add_space(10.0);
+        ui.add_space(theme::CARD_GAP);
         theme::card(ui, |ui| self.photos_card(ui, env, drop_hover));
-        ui.add_space(10.0);
+        ui.add_space(theme::CARD_GAP);
         theme::card(ui, |ui| self.copies_card(ui));
+        ui.add_space(theme::CARD_GAP);
     }
 
     fn template_card(&mut self, ui: &mut Ui, env: &mut Env<'_>, mcp: &Arc<McpSession>) {
         theme::card_head(ui, Some(1), "Template Canva", |_| {});
-        ui.label(RichText::new("Link template").size(13.0).strong());
+        theme::field_label(ui, "Link template");
         ui.horizontal(|ui| {
             let edit = egui::TextEdit::singleline(&mut self.link)
                 .hint_text("https://www.canva.com/design/…/edit")
-                .desired_width(ui.available_width() - 110.0);
+                .margin(theme::INPUT_MARGIN)
+                .desired_width(ui.available_width() - 132.0);
             if ui.add(edit).changed() {
                 self.link_edited = Some(Instant::now());
             }
@@ -238,15 +241,15 @@ impl OrderInput {
                 theme::chip(ui, kind, Tone::Accent);
             }
         });
-        ui.label(
-            RichText::new("Dán link Google Sheet form, tải form PDF, hoặc dán tin nhắn Zalo/Messenger")
-                .size(13.0)
-                .strong(),
+        theme::field_label(
+            ui,
+            "Dán link Google Sheet form, tải form PDF, hoặc dán tin nhắn Zalo/Messenger",
         );
         ui.add(
             egui::TextEdit::multiline(&mut self.content)
                 .hint_text("https://docs.google.com/spreadsheets/d/…/edit\nhoặc: Cô dâu Nguyễn Thị Lan, chú rể Trần Văn Minh, cưới ngày 20/12/2026 lúc 11h tại…")
                 .desired_rows(7)
+                .margin(theme::INPUT_MARGIN)
                 .desired_width(f32::INFINITY),
         );
         theme::hint(
@@ -274,34 +277,20 @@ impl OrderInput {
             .is_some_and(|r| drop_hover.is_some_and(|p| r.contains(p)));
         let hover = drop_hover.is_some() && !in_card;
         let mut remove = None;
-        let response = egui::Frame::new()
-            .stroke(if hover {
-                egui::Stroke::new(1.5, theme::ACCENT)
-            } else {
-                egui::Stroke::NONE
-            })
-            .fill(if hover {
-                theme::ACCENT_SOFT
-            } else {
-                egui::Color32::TRANSPARENT
-            })
-            .corner_radius(egui::CornerRadius::same(10))
-            .inner_margin(egui::Margin::same(4))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal_wrapped(|ui| {
-                    if add_tile(ui).clicked() {
-                        let picked = pick_images("Chọn ảnh khách gửi");
-                        self.add_photos(picked);
+        let response = theme::drop_zone(ui, "photos", hover, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if add_tile(ui).clicked() {
+                    let picked = pick_images("Chọn ảnh khách gửi");
+                    self.add_photos(picked);
+                }
+                for (i, path) in self.photos.iter().enumerate() {
+                    if photo_tile(ui, env, path) {
+                        remove = Some(i);
                     }
-                    for (i, path) in self.photos.iter().enumerate() {
-                        if photo_tile(ui, env, path) {
-                            remove = Some(i);
-                        }
-                    }
-                });
-            })
-            .response;
+                }
+            });
+        })
+        .response;
         self.zones.photos = Some(response.rect);
         if let Some(i) = remove {
             self.photos.remove(i);
@@ -314,38 +303,51 @@ impl OrderInput {
 
     fn copies_card(&mut self, ui: &mut Ui) {
         theme::card_head(ui, Some(4), "Thiệp cần tạo", |_| {});
-        // Wraps on a narrow window instead of pushing the last tile off the card.
-        let layout = egui::Layout::left_to_right(egui::Align::TOP).with_main_wrap(true);
-        let tiles = ui.with_layout(layout, |ui| {
-            if choice(
-                ui,
+        let shared = !self.groom_family && !self.bride_family;
+        let tiles = [
+            (
                 self.groom_family,
                 true,
                 "Nhà trai",
                 "Đọc cột Nhà trai của form: lễ thành hôn, giờ, địa điểm nhà trai",
-            ) {
-                self.groom_family = !self.groom_family;
-            }
-            if choice(
-                ui,
+            ),
+            (
                 self.bride_family,
                 true,
                 "Nhà gái",
                 "Đọc cột Nhà gái của form: lễ vu quy, giờ, địa điểm nhà gái",
-            ) {
-                self.bride_family = !self.bride_family;
-            }
-            if choice(
-                ui,
-                !self.groom_family && !self.bride_family,
+            ),
+            (
+                shared,
                 false,
                 "Bản chung",
                 "Một thiệp cho đơn không chia nhà (tin nhắn một lễ chung)",
-            ) {
+            ),
+        ];
+        // As many tiles per row as fit, so a narrow window wraps them instead of clipping the last.
+        let spacing = ui.spacing().item_spacing.x;
+        let per_row = (((ui.available_width() + spacing) / (CHOICE_WIDTH + spacing)).floor() as usize).max(1);
+        let mut clicked = None;
+        let tiles = ui.vertical(|ui| {
+            for (row, chunk) in tiles.chunks(per_row).enumerate() {
+                ui.horizontal_top(|ui| {
+                    for (i, (selected, tick, title, sub)) in chunk.iter().enumerate() {
+                        if choice(ui, *selected, *tick, title, sub) {
+                            clicked = Some(row * per_row + i);
+                        }
+                    }
+                });
+            }
+        });
+        match clicked {
+            Some(0) => self.groom_family = !self.groom_family,
+            Some(1) => self.bride_family = !self.bride_family,
+            Some(_) => {
                 self.groom_family = false;
                 self.bride_family = false;
             }
-        });
+            None => {}
+        }
         if std::mem::take(&mut self.reveal_choice) {
             ui.scroll_to_rect(tiles.response.rect, Some(egui::Align::Center));
         }
@@ -354,57 +356,6 @@ impl OrderInput {
             "Tích một nhà để tạo thiệp nhà đó, tích cả hai để tạo 2 thiệp. Mỗi thiệp chỉ đọc cột của nhà mình và các dòng chung (tên cô dâu chú rể, bố mẹ hai bên).",
         );
     }
-}
-
-fn template_info(ui: &mut Ui, check: &TemplateCheck) {
-    let warnings = match check {
-        TemplateCheck::Edit {
-            title,
-            text_count,
-            image_count,
-            page_count,
-            warnings,
-            ..
-        } => {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(if title.is_empty() { "Template" } else { title }).strong());
-                theme::chip(ui, "AI tự nhận diện", Tone::Accent);
-            });
-            theme::hint(
-                ui,
-                &format!(
-                    "{page_count} trang · {text_count} ô chữ · {image_count} ảnh. Chưa gắn nhãn: AI sẽ tự chọn ô chữ và ảnh cưới mẫu cần thay."
-                ),
-            );
-            warnings
-        }
-        TemplateCheck::Autofill {
-            text_fields,
-            image_slots,
-            warnings,
-            ..
-        } => {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Template đã gắn nhãn").strong());
-                theme::chip(ui, "Autofill", Tone::Ok);
-            });
-            let fields = if text_fields.is_empty() {
-                "không có ô chữ".to_string()
-            } else {
-                text_fields.join(", ")
-            };
-            theme::hint(
-                ui,
-                &format!(
-                    "{} ô chữ · {} ô ảnh: {fields}",
-                    text_fields.len(),
-                    image_slots.len()
-                ),
-            );
-            warnings
-        }
-    };
-    theme::note_list(ui, Tone::Warn, "Cần chú ý", warnings);
 }
 
 #[cfg(test)]

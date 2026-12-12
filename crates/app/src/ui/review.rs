@@ -9,10 +9,12 @@ use wedding_core::photos::slot_assignment::ImageSlot;
 use wedding_core::templates::fill_from_map::SideValues;
 
 use super::{Env, photo_pool};
-use crate::theme::{self, Tone};
+use crate::theme::{self, Tone, Weight};
+use crate::anim;
 
 const SIDE_ORDER: [CopySide; 3] = [CopySide::NhaGai, CopySide::NhaTrai, CopySide::Chung];
 const SIDE_WIDTH: f32 = 300.0;
+const MIN_MAIN_WIDTH: f32 = 420.0;
 
 pub struct ReviewState {
     pub review: OrderReview,
@@ -24,6 +26,8 @@ pub struct ReviewState {
     pub active_side: Option<CopySide>,
     pub only_flagged: bool,
     pub unused_only: bool,
+    /// Scroll the photo card into view on the next frame (set by the demo hooks).
+    pub reveal_photos: bool,
 }
 
 impl ReviewState {
@@ -39,6 +43,7 @@ impl ReviewState {
             selected_slot: None,
             only_flagged: false,
             unused_only: false,
+            reveal_photos: false,
             review,
         }
     }
@@ -144,7 +149,15 @@ pub fn ui(ui: &mut Ui, state: &mut ReviewState, env: &mut Env<'_>) {
         "Sửa chữ nếu cần, bấm vào ô ảnh rồi chọn ảnh khác để đổi."
     };
     theme::heading(ui, "Xem lại trước khi điền", sub);
-    let main_width = (ui.available_width() - SIDE_WIDTH - 20.0).max(420.0);
+    let main_width = ui.available_width() - SIDE_WIDTH - 20.0;
+    if main_width < MIN_MAIN_WIDTH {
+        // A narrow window: the notes go above the cards instead of beside them.
+        super::side_notes::side_notes(ui, state, env);
+        theme::card(ui, |ui| fields_card(ui, state));
+        ui.add_space(theme::CARD_GAP);
+        theme::card(ui, |ui| photo_pool::ui(ui, state, env));
+        return;
+    }
     ui.horizontal_top(|ui| {
         ui.allocate_ui_with_layout(
             egui::vec2(main_width, 0.0),
@@ -152,7 +165,7 @@ pub fn ui(ui: &mut Ui, state: &mut ReviewState, env: &mut Env<'_>) {
             |ui| {
                 ui.set_width(main_width);
                 theme::card(ui, |ui| fields_card(ui, state));
-                ui.add_space(10.0);
+                ui.add_space(theme::CARD_GAP);
                 theme::card(ui, |ui| photo_pool::ui(ui, state, env));
             },
         );
@@ -171,7 +184,7 @@ pub fn ui(ui: &mut Ui, state: &mut ReviewState, env: &mut Env<'_>) {
 fn fields_card(ui: &mut Ui, state: &mut ReviewState) {
     let mut only = state.only_flagged;
     theme::card_head(ui, None, "Nội dung thiệp", |ui| {
-        ui.checkbox(&mut only, "Chỉ hiện ô cần kiểm tra");
+        theme::checkbox(ui, &mut only, "Chỉ hiện ô cần kiểm tra");
     });
     state.only_flagged = only;
     copy_tabs(ui, state);
@@ -195,54 +208,54 @@ fn fields_card(ui: &mut Ui, state: &mut ReviewState) {
         theme::hint(ui, "Không còn ô nào cần kiểm tra ở bản này.");
         return;
     }
-    for field in fields {
+    for (index, field) in fields.into_iter().enumerate() {
         let label = state.review.field_labels.get(&field).cloned();
         let is_flagged = flagged.contains(&field);
         let Some(copy) = state.review.copies.iter_mut().find(|c| c.side == side) else {
             return;
         };
         let value = copy.values.entry(field.clone()).or_default();
-        let changed = egui::Frame::new()
-            .fill(if is_flagged {
-                theme::WARN_SOFT
-            } else {
-                egui::Color32::TRANSPARENT
-            })
-            .stroke(if is_flagged {
-                egui::Stroke::new(1.0, theme::WARN_LINE)
-            } else {
-                egui::Stroke::NONE
-            })
-            .corner_radius(egui::CornerRadius::same(10))
-            .inner_margin(egui::Margin::symmetric(8, 6))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    match &label {
-                        Some(l) => {
-                            let one_line = l.replace('\n', " ⏎ ");
-                            ui.add(
-                                egui::Label::new(RichText::new(one_line).size(13.0).strong())
+        // Rows stagger in when the list (or the chosen copy) appears.
+        let row = ui.id().with(("field", side, &field));
+        let changed = anim::enter(ui, row, 0.02 * index.min(10) as f32, |ui| {
+            let flag = anim::tween_bool(ui.ctx(), row.with("flag"), is_flagged, anim::BASE);
+            egui::Frame::new()
+                .fill(theme::WARN_SOFT.gamma_multiply(flag))
+                .stroke(egui::Stroke::new(1.0, theme::WARN_LINE.gamma_multiply(flag)))
+                .corner_radius(egui::CornerRadius::same(theme::R_PANEL))
+                .inner_margin(egui::Margin::symmetric(10, 8))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        match &label {
+                            Some(l) => {
+                                let one_line = l.replace('\n', " ⏎ ");
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(one_line).size(13.0).medium().color(theme::TEXT),
+                                    )
                                     .truncate(),
-                            )
-                            .on_hover_text(l);
+                                )
+                                .on_hover_text(l);
+                            }
+                            None => {
+                                ui.label(RichText::new(&field).monospace().size(12.0));
+                            }
                         }
-                        None => {
-                            ui.label(RichText::new(&field).monospace().size(12.0));
+                        if is_flagged {
+                            theme::chip(ui, "Cần kiểm tra", Tone::Warn);
                         }
-                    }
-                    if is_flagged {
-                        theme::chip(ui, "Cần kiểm tra", Tone::Warn);
-                    }
-                });
-                let rows = value.lines().count().clamp(1, 12);
-                ui.add(
-                    egui::TextEdit::multiline(value)
-                        .desired_rows(rows)
-                        .desired_width(f32::INFINITY),
-                )
-                .changed()
-            })
-            .inner;
+                    });
+                    let rows = value.lines().count().clamp(1, 12);
+                    ui.add(
+                        egui::TextEdit::multiline(value)
+                            .desired_rows(rows)
+                            .margin(theme::INPUT_MARGIN)
+                            .desired_width(f32::INFINITY),
+                    )
+                    .changed()
+                })
+                .inner
+        });
         if changed {
             state.update_flag(side, &field);
         }
@@ -260,24 +273,22 @@ fn copy_tabs(ui: &mut Ui, state: &mut ReviewState) {
         .map(|c| (c.side, c.label.clone()))
         .collect();
     sides.sort_by_key(|(s, _)| SIDE_ORDER.iter().position(|o| o == s));
-    ui.horizontal(|ui| {
-        for (side, label) in sides {
-            let count = state.flagged.get(&side).map_or(0, BTreeSet::len);
-            let text = if count > 0 {
-                format!("{label}  ({count})")
-            } else {
-                label
-            };
-            let active = state.active_side == Some(side);
-            if ui
-                .selectable_label(active, RichText::new(text).strong())
-                .clicked()
-            {
-                state.active_side = Some(side);
-            }
-        }
-    });
-    ui.separator();
+    let labels: Vec<String> = sides
+        .iter()
+        .map(|(side, label)| match state.flagged.get(side).map_or(0, BTreeSet::len) {
+            0 => label.clone(),
+            count => format!("{label}  ({count})"),
+        })
+        .collect();
+    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let selected = sides
+        .iter()
+        .position(|(side, _)| state.active_side == Some(*side))
+        .unwrap_or(usize::MAX);
+    if let Some(clicked) = theme::segmented(ui, "copies", &labels, selected) {
+        state.active_side = Some(sides[clicked].0);
+    }
+    ui.add_space(6.0);
 }
 
 #[cfg(test)]

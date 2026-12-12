@@ -4,7 +4,8 @@ use std::time::Duration;
 use egui::RichText;
 
 use crate::demo::Demo;
-use crate::notify;
+use crate::theme::Weight;
+use crate::{anim, effects, notify};
 use crate::order_tab::{Milestone, OrderTab, Step};
 use crate::runtime::Runtime;
 use crate::theme;
@@ -12,7 +13,7 @@ use crate::ui::tabs::{self, TabAction};
 use crate::ui::templates_page::TemplatesPage;
 use crate::ui::thumbnails::Thumbnails;
 use crate::ui::top_bar::{Page, TopBar};
-use crate::ui::{Env, Toast, file_drop};
+use crate::ui::{Env, Toast, file_drop, stepper};
 
 const RUNNING_REPAINT: Duration = Duration::from_millis(100);
 
@@ -30,6 +31,10 @@ pub struct App {
     toast: Toast,
     confirm_close: Option<u64>,
     open_template: Option<String>,
+    /// Tab and step drawn last frame: tells which way the content slides on a step change.
+    last_step: Option<(u64, u8)>,
+    slide: egui::Vec2,
+    demo: Demo,
 }
 
 impl App {
@@ -59,17 +64,20 @@ impl App {
             toast: Toast::default(),
             confirm_close: None,
             open_template: None,
+            last_step: None,
+            slide: RISE,
+            demo: Demo::from_env(),
         };
         app.new_tab();
-        let demo = Demo::from_env();
-        for _ in 1..demo.tabs {
+        anim::set_always_animate(&cc.egui_ctx, app.demo.animate);
+        for _ in 1..app.demo.tabs {
             app.new_tab();
         }
         app.active = 0;
         for tab in &mut app.tabs {
-            demo.prefill(tab, &app.rt);
+            app.demo.prefill(tab, &app.rt);
         }
-        if demo.templates_page {
+        if app.demo.templates_page {
             app.page = Page::Templates;
         }
         Ok(app)
@@ -152,9 +160,28 @@ impl App {
         }
     }
 
+    /// Starts the entrance of a new screen when the page, tab, step or running state changed;
+    /// going to a later step slides the content in from the right, going back from the left.
+    fn begin_scene(&mut self, ctx: &egui::Context) {
+        let tab = self.tabs.get(self.active);
+        let now = tab.map(|t| (t.id, t.step.number()));
+        if now != self.last_step {
+            self.slide = match (self.last_step, now) {
+                (Some((a, from)), Some((b, to))) if a == b && to > from => egui::vec2(36.0, 0.0),
+                (Some((a, from)), Some((b, to))) if a == b && to < from => egui::vec2(-36.0, 0.0),
+                _ => RISE,
+            };
+            self.last_step = now;
+        }
+        let state = tab.map(|t| (t.is_busy(), t.failed_steps.is_some()));
+        let key = (self.page == Page::Orders, now, state);
+        anim::begin_frame(ctx, key, self.slide);
+    }
+
     fn orders_page(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("tab-strip")
-            .frame(panel_frame(theme::BG, 8))
+            .show_separator_line(false)
+            .frame(panel_frame(egui::Color32::TRANSPARENT, 8))
             .show(ctx, |ui| match tabs::strip(ui, &self.tabs, self.active) {
                 Some(TabAction::Select(i)) => self.active = i,
                 Some(TabAction::New) => self.new_tab(),
@@ -173,22 +200,24 @@ impl App {
             return;
         };
         egui::TopBottomPanel::bottom("action-bar")
-            .frame(panel_frame(theme::SURFACE, 10).stroke(egui::Stroke::new(1.0, theme::LINE)))
-            .exact_height(60.0)
+            .show_separator_line(false)
+            .frame(bar_frame([0, -6]))
+            .exact_height(64.0)
             .show(ctx, |ui| tabs::action_bar(ui, tab, &self.rt));
         egui::SidePanel::left("stepper")
-            .exact_width(230.0)
+            .show_separator_line(false)
+            .exact_width(236.0)
             .resizable(false)
-            .frame(panel_frame(theme::BG, 12))
-            .show(ctx, |ui| tabs::stepper(ui, tab.step));
+            .frame(panel_frame(egui::Color32::TRANSPARENT, 12))
+            .show(ctx, |ui| stepper::ui(ui, tab.step));
         egui::CentralPanel::default()
-            .frame(panel_frame(theme::BG, 20))
+            .frame(panel_frame(egui::Color32::TRANSPARENT, 20))
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt(("tab-body", tab.id))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.set_max_width(1000.0);
+                        ui.set_max_width(ui.available_width().min(1000.0));
                         let mut env = Env {
                             rt: &self.rt,
                             thumbs: &mut self.thumbs,
@@ -213,7 +242,7 @@ impl App {
         let mut choice = None;
         let modal = egui::Modal::new(egui::Id::new("confirm-close")).show(ctx, |ui| {
             ui.set_max_width(420.0);
-            ui.label(RichText::new(format!("Đóng \"{name}\"?")).strong());
+            ui.label(RichText::new(format!("Đóng \"{name}\"?")).size(16.0).bold());
             ui.label("Đơn này đang chạy. Đóng tab sẽ dừng việc đang làm và bỏ kết quả.");
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -237,6 +266,21 @@ impl App {
     }
 }
 
+/// Where a new screen's blocks rise in from when there is no step direction.
+const RISE: egui::Vec2 = egui::vec2(0.0, 14.0);
+
+/// Translucent bar on top of the aurora with a soft shadow towards the content.
+fn bar_frame(shadow_offset: [i8; 2]) -> egui::Frame {
+    panel_frame(theme::GLASS, 10)
+        .stroke(egui::Stroke::new(1.0, theme::LINE))
+        .shadow(egui::epaint::Shadow {
+            offset: shadow_offset,
+            blur: 24,
+            spread: 0,
+            color: theme::SHADOW.gamma_multiply(0.06),
+        })
+}
+
 fn panel_frame(fill: egui::Color32, margin: i8) -> egui::Frame {
     egui::Frame::new()
         .fill(fill)
@@ -247,13 +291,19 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let debounce = self.poll_tabs();
         self.handle_dropped_files(ctx);
+        self.demo.tick(ctx, &mut self.tabs, &mut self.active);
+        self.begin_scene(ctx);
+        let background = ctx.layer_painter(egui::LayerId::background());
+        effects::aurora(&background, ctx.screen_rect(), anim::now(ctx));
+        anim::ambient(ctx);
         if let Some(design_id) = self.open_template.take() {
             self.page = Page::Templates;
             self.templates.open(&self.rt, &design_id);
         }
         egui::TopBottomPanel::top("top-bar")
-            .frame(panel_frame(theme::BG, 10).stroke(egui::Stroke::new(1.0, theme::LINE)))
-            .exact_height(56.0)
+            .show_separator_line(false)
+            .frame(bar_frame([0, 6]))
+            .exact_height(60.0)
             .show(ctx, |ui| self.top_bar.ui(ui, &self.rt, &mut self.page));
         if self.page == Page::Templates && self.shown_page != Some(Page::Templates) {
             self.templates.reload(&self.rt);
@@ -263,20 +313,26 @@ impl eframe::App for App {
             Page::Orders => self.orders_page(ctx),
             Page::Templates => {
                 egui::CentralPanel::default()
-                    .frame(panel_frame(theme::BG, 20))
+                    .frame(panel_frame(egui::Color32::TRANSPARENT, 20))
                     .show(ctx, |ui| {
                         egui::ScrollArea::vertical()
                             .id_salt("templates-page")
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
-                                ui.set_max_width(1000.0);
-                                let mut env = Env {
-                                    rt: &self.rt,
-                                    thumbs: &mut self.thumbs,
-                                    toast: &mut self.toast,
-                                    open_template: &mut self.open_template,
-                                };
-                                self.templates.ui(ui, &mut env);
+                                // A centred column on a wide window.
+                                let side = ((ui.available_width() - 1000.0) / 2.0).max(0.0);
+                                egui::Frame::new()
+                                    .inner_margin(egui::Margin::symmetric(side as i8, 0))
+                                    .show(ui, |ui| {
+                                        ui.set_max_width(ui.available_width().min(1000.0));
+                                        let mut env = Env {
+                                            rt: &self.rt,
+                                            thumbs: &mut self.thumbs,
+                                            toast: &mut self.toast,
+                                            open_template: &mut self.open_template,
+                                        };
+                                        self.templates.ui(ui, &mut env);
+                                    });
                             });
                     });
             }

@@ -11,8 +11,9 @@ use crate::theme::{self, Tone};
 fn photo_source_note(ui: &mut Ui, r: &OrderReview, env: &mut Env<'_>) {
     let links = |ui: &mut Ui, env: &mut Env<'_>| {
         for url in &r.photo_links {
+            // A long address wraps inside the narrow column.
             if ui
-                .link(RichText::new(url).size(13.0).color(theme::ACCENT))
+                .link(RichText::new(url).size(13.0).color(theme::ACCENT_INK))
                 .clicked()
             {
                 open_url(env.toast, url);
@@ -52,10 +53,7 @@ fn photo_source_note(ui: &mut Ui, r: &OrderReview, env: &mut Env<'_>) {
 /// Whether the text came from the template's approved map; offers Quản lý mẫu when it did not.
 fn template_map_note(ui: &mut Ui, r: &OrderReview, env: &mut Env<'_>) {
     let mut open = |ui: &mut Ui, text: &str| {
-        if ui
-            .link(RichText::new(text).size(13.0).strong().color(theme::ACCENT))
-            .clicked()
-        {
+        if theme::link(ui, text).clicked() {
             *env.open_template = Some(r.design_id.clone());
         }
     };

@@ -14,7 +14,8 @@ use wedding_core::templates::store::{SharingStatus, sharing_status};
 use super::templates_editor::{MapEditor, status_chip};
 use super::{Env, Toast};
 use crate::runtime::{Runtime, Task, poll_slot};
-use crate::theme::{self, Tone};
+use crate::theme::{self, Tone, Weight};
+use crate::anim;
 
 pub struct TemplatesPage {
     mcp: Arc<McpSession>,
@@ -142,9 +143,9 @@ impl TemplatesPage {
         );
         sharing_note(ui);
         theme::card(ui, |ui| self.propose_card(ui, env));
-        ui.add_space(10.0);
+        ui.add_space(theme::CARD_GAP);
         theme::card(ui, |ui| self.list_card(ui, env));
-        ui.add_space(10.0);
+        ui.add_space(theme::CARD_GAP);
         if self.opening.is_some() {
             theme::spinner_text(ui, "Đang mở bản đồ…");
         }
@@ -156,13 +157,14 @@ impl TemplatesPage {
 
     fn propose_card(&mut self, ui: &mut Ui, env: &mut Env<'_>) {
         theme::card_head(ui, None, "Thêm mẫu hoặc lập lại bản đồ", |_| {});
-        ui.label(RichText::new("Link template Canva").size(13.0).strong());
+        theme::field_label(ui, "Link template Canva");
         ui.horizontal(|ui| {
             let busy = self.proposing.is_some();
             ui.add(
                 egui::TextEdit::singleline(&mut self.link)
                     .hint_text("https://www.canva.com/design/…/edit")
-                    .desired_width(ui.available_width() - 170.0),
+                    .margin(theme::INPUT_MARGIN)
+                    .desired_width(ui.available_width() - 190.0),
             );
             if theme::primary_button(
                 ui,
@@ -209,34 +211,61 @@ impl TemplatesPage {
             theme::error_text(ui, error);
         }
         if self.rows.is_empty() && self.loading.is_none() && self.list_error.is_none() {
-            theme::hint(
+            theme::empty_state(
                 ui,
                 "Chưa có mẫu nào. Dán link template ở trên rồi bấm \"AI đề xuất\".",
             );
         }
         let mut open = None;
-        for t in &self.rows {
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width((ui.available_width() - 180.0).max(200.0));
-                    ui.label(RichText::new(&t.title).strong());
-                    ui.label(
-                        RichText::new(format!(
-                            "{} ô điền theo khuôn · {} ô chữ · {}",
-                            t.fill_count, t.box_count, t.design_id
-                        ))
-                        .size(12.0)
-                        .color(theme::MUTED),
-                    );
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if theme::small_ghost(ui, "Mở", true).clicked() {
-                        open = Some(t.design_id.clone());
-                    }
-                    status_chip(ui, t.status);
-                });
+        for (i, t) in self.rows.iter().enumerate() {
+            let row = ui.id().with(("template-row", &t.design_id));
+            anim::enter(ui, row, 0.035 * i.min(8) as f32, |ui| {
+                let background = ui.painter().add(egui::Shape::Noop);
+                let rect = egui::Frame::new()
+                    .inner_margin(egui::Margin::symmetric(12, 9))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.set_width((ui.available_width() - 180.0).max(200.0));
+                                ui.label(RichText::new(&t.title).medium().color(theme::TEXT));
+                                ui.label(
+                                    RichText::new(format!(
+                                        "{} ô điền theo khuôn · {} ô chữ · {}",
+                                        t.fill_count, t.box_count, t.design_id
+                                    ))
+                                    .size(12.0)
+                                    .color(theme::MUTED),
+                                );
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if theme::small_ghost(ui, "Mở", true).clicked() {
+                                    open = Some(t.design_id.clone());
+                                }
+                                status_chip(ui, t.status);
+                            });
+                        });
+                    })
+                    .response
+                    .rect;
+                // The row under the pointer is softly highlighted.
+                let hover = anim::tween_bool(ui.ctx(), row.with("hover"), ui.rect_contains_pointer(rect), anim::FAST);
+                ui.painter().set(
+                    background,
+                    egui::Shape::rect_filled(
+                        rect,
+                        egui::CornerRadius::same(theme::R_CONTROL),
+                        theme::SURFACE_2.gamma_multiply(hover),
+                    ),
+                );
             });
-            ui.separator();
+            if i + 1 < self.rows.len() {
+                ui.painter().hline(
+                    ui.max_rect().x_range(),
+                    ui.cursor().top() - ui.spacing().item_spacing.y / 2.0,
+                    egui::Stroke::new(1.0, theme::LINE),
+                );
+            }
         }
         if let Some(id) = open {
             self.open(env.rt, &id);

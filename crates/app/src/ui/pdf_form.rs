@@ -71,7 +71,15 @@ impl PdfForm {
                     self.start(rt, vec![path]);
                 }
             }
-            theme::hint(ui, "Khách gửi form dạng file PDF? Tải lên hoặc kéo thả file vào đây, AI chép bảng vào ô nội dung như form Google Sheet.");
+            // Wraps beside the button instead of widening the page on a narrow window.
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new("Khách gửi form dạng file PDF? Tải lên hoặc kéo thả file vào đây, AI chép bảng vào ô nội dung như form Google Sheet.")
+                        .size(13.0)
+                        .color(theme::MUTED),
+                )
+                .wrap(),
+            );
         });
         match self {
             PdfForm::Idle => {}

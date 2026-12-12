@@ -9,7 +9,7 @@ use wedding_core::config;
 use wedding_core::templates::store::{SharingStatus, sharing_status};
 
 use crate::runtime::{Runtime, Task, poll_slot};
-use crate::theme;
+use crate::{anim, effects, theme};
 
 const STATUS_REFRESH: Duration = Duration::from_secs(5);
 
@@ -73,52 +73,61 @@ impl TopBar {
         }
     }
 
+    /// Room the Canva connect item between the pills needs: the missing-credentials label, the
+    /// waiting spinner with its label, or the connect link.
+    fn connect_width(&self) -> f32 {
+        if !oauth::is_canva_configured() {
+            270.0
+        } else if self.login.is_some() {
+            200.0
+        } else {
+            90.0
+        }
+    }
+
     pub fn ui(&mut self, ui: &mut Ui, rt: &Runtime, page: &mut Page) {
         self.refresh();
         ui.horizontal_centered(|ui| {
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), egui::Sense::hover());
-            ui.painter()
-                .rect_filled(rect, egui::CornerRadius::same(9), theme::ACCENT);
-            ui.painter().text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                "✦",
-                egui::FontId::proportional(15.0),
-                egui::Color32::WHITE,
+            brand_mark(ui);
+            ui.label(
+                RichText::new("Điền thiệp cưới")
+                    .font(theme::font_bold(18.0))
+                    .extra_letter_spacing(-0.2)
+                    .color(theme::TEXT),
             );
-            ui.label(RichText::new("Điền thiệp cưới").font(egui::FontId::new(
-                19.0,
-                egui::FontFamily::Name(theme::SERIF.into()),
-            )));
-            ui.add_space(16.0);
-            for (target, label) in [(Page::Orders, "Tạo đơn"), (Page::Templates, "Quản lý mẫu")]
-            {
-                let active = *page == target;
-                let text = RichText::new(label).strong().color(if active {
-                    theme::ACCENT
-                } else {
-                    theme::MUTED
-                });
-                if ui.selectable_label(active, text).clicked() {
-                    *page = target;
-                }
+            ui.add_space(14.0);
+            const PAGES: [(Page, &str); 2] = [(Page::Orders, "Tạo đơn"), (Page::Templates, "Quản lý mẫu")];
+            let selected = PAGES.iter().position(|(p, _)| p == page).unwrap_or(0);
+            let labels = PAGES.map(|(_, label)| label);
+            if let Some(clicked) = theme::segmented(ui, "pages", &labels, selected) {
+                *page = PAGES[clicked].0;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let (sharing, shared_ok) = sharing_label(&sharing_status());
-                let pill = theme::pill(ui, &sharing, shared_ok);
-                if let SharingStatus::Error(message) = sharing_status() {
+                let status = sharing_status();
+                let (sharing, shared_ok) = sharing_label(&status);
+                let gemini = config::is_gemini_configured();
+                let gemini_text = if gemini {
+                    "Gemini sẵn sàng"
+                } else {
+                    "Thiếu Gemini key"
+                };
+                let canva_text = if self.canva_connected {
+                    "Canva đã kết nối"
+                } else {
+                    "Canva chưa kết nối"
+                };
+                // On a narrow window the longest pills are cut (full text on hover) so nothing
+                // overlaps the page switch.
+                let widths =
+                    [sharing.as_str(), gemini_text, canva_text].map(|t| theme::pill_text_width(ui, t));
+                let spacing = ui.spacing().item_spacing.x;
+                let fixed = 3.0 * theme::PILL_CHROME + self.connect_width() + 5.0 * spacing;
+                let cap = theme::fit_cap(&widths, ui.available_width() - fixed).max(40.0);
+                let pill = theme::pill(ui, &sharing, shared_ok, cap);
+                if let SharingStatus::Error(message) = status {
                     pill.on_hover_text(message);
                 }
-                let gemini = config::is_gemini_configured();
-                theme::pill(
-                    ui,
-                    if gemini {
-                        "Gemini sẵn sàng"
-                    } else {
-                        "Thiếu Gemini key"
-                    },
-                    gemini,
-                );
+                theme::pill(ui, gemini_text, gemini, cap);
                 if !oauth::is_canva_configured() {
                     ui.label(
                         RichText::new("Thiếu CANVA_CLIENT_ID/SECRET trong .env")
@@ -126,7 +135,7 @@ impl TopBar {
                             .color(theme::WARN),
                     );
                 } else if self.login.is_some() {
-                    ui.add(egui::Spinner::new().color(theme::ACCENT));
+                    theme::spinner(ui, 16.0);
                     ui.label(
                         RichText::new("Đang chờ đăng nhập Canva…")
                             .size(13.0)
@@ -138,27 +147,11 @@ impl TopBar {
                     } else {
                         "Kết nối Canva"
                     };
-                    if ui
-                        .link(
-                            RichText::new(label)
-                                .strong()
-                                .size(13.0)
-                                .color(theme::ACCENT),
-                        )
-                        .clicked()
-                    {
+                    if theme::link(ui, label).clicked() {
                         self.start_login(rt);
                     }
                 }
-                theme::pill(
-                    ui,
-                    if self.canva_connected {
-                        "Canva đã kết nối"
-                    } else {
-                        "Canva chưa kết nối"
-                    },
-                    self.canva_connected,
-                );
+                theme::pill(ui, canva_text, self.canva_connected, cap);
                 if let Some(error) = &self.login_error {
                     ui.add(
                         egui::Label::new(RichText::new(error).size(12.0).color(theme::DANGER))
@@ -169,4 +162,27 @@ impl TopBar {
             });
         });
     }
+}
+
+/// The brand mark: a rounded square in the brand gradient that slowly flows, with a sparkle.
+fn brand_mark(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
+    let time = anim::now(ui.ctx());
+    let painter = ui.painter();
+    effects::glow(painter, rect, 11, theme::ACCENT, 0.7);
+    let drift = (time * 0.12) as f32;
+    // A soft sheen wanders across the mark.
+    let sheen = egui::vec2((time * 0.5).cos() as f32, (time * 0.5).sin() as f32) * 9.0;
+    effects::gradient_rect(painter, rect, 11.0, |p| {
+        let t = ((p.x - rect.left()) + (p.y - rect.top())) / (rect.width() * 2.0);
+        let light = (1.0 - (p - rect.center() - sheen).length() / 20.0).max(0.0);
+        effects::mix(effects::brand(t * 0.9 + drift), egui::Color32::WHITE, light * 0.22)
+    });
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "✦",
+        theme::font_regular(16.0),
+        egui::Color32::WHITE,
+    );
 }

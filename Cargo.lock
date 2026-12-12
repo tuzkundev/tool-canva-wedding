@@ -631,6 +631,7 @@ dependencies = [
  "rfd",
  "serde_json",
  "tokio",
+ "ttf-parser",
  "wedding_core",
 ]
 

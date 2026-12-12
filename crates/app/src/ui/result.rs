@@ -5,7 +5,9 @@ use egui::{RichText, Ui};
 use wedding_core::orders::workflow::FillResult;
 
 use super::{Env, open_url, thumbnails};
-use crate::theme::{self, Tone};
+use crate::confetti::Celebration;
+use crate::theme::{self, Tone, Weight};
+use crate::{anim, effects};
 
 fn short(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
@@ -20,38 +22,77 @@ fn copy_to_clipboard(text: &str) -> Result<(), arboard::Error> {
     arboard::Clipboard::new()?.set_text(text.to_string())
 }
 
+const BADGE: f32 = 64.0;
+
+/// The success badge. With a celebration it pops in, its ring ripples and the check draws itself
+/// while confetti bursts out of it; afterwards (or without one) it is static.
+fn success_badge(ui: &mut Ui, celebration: Option<&mut Celebration>) {
+    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(BADGE), egui::Sense::hover());
+    let ctx = ui.ctx().clone();
+    let elapsed = match celebration {
+        Some(c) => {
+            let elapsed = c.elapsed(&ctx);
+            if !c.finished(&ctx) {
+                c.paint(&ctx, rect.center(), ctx.screen_rect());
+            }
+            elapsed
+        }
+        None => f32::MAX,
+    };
+    let painter = ui.painter();
+    let pop = anim::ease_out_back(anim::phase(elapsed, 0.0, 0.45));
+    let ripple = anim::phase(elapsed, 0.1, 0.9);
+    if ripple < 1.0 {
+        painter.circle_stroke(
+            rect.center(),
+            BADGE / 2.0 + 26.0 * anim::ease_out_cubic(ripple),
+            egui::Stroke::new(2.0, theme::OK_BRIGHT.gamma_multiply(0.5 * (1.0 - ripple))),
+        );
+    }
+    painter.circle_filled(rect.center(), BADGE / 2.0 * pop, theme::OK_SOFT);
+    painter.circle_filled(rect.center(), (BADGE / 2.0 - 8.0) * pop, theme::OK_BRIGHT);
+    effects::check(
+        painter,
+        rect.center(),
+        BADGE * 0.56,
+        anim::ease_out_cubic(anim::phase(elapsed, 0.25, 0.4)),
+        egui::Stroke::new(3.5, egui::Color32::WHITE),
+    );
+}
+
 pub fn ui(
     ui: &mut Ui,
     result: &FillResult,
     field_labels: &BTreeMap<String, String>,
+    celebration: Option<&mut Celebration>,
     env: &mut Env<'_>,
 ) {
     theme::card(ui, |ui| {
         ui.vertical_centered(|ui| {
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(52.0, 52.0), egui::Sense::hover());
-            ui.painter().circle_filled(rect.center(), 26.0, theme::OK_SOFT);
-            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "✓", egui::FontId::proportional(26.0), theme::OK);
-            ui.label(RichText::new("Thiệp đã sẵn sàng").font(egui::FontId::new(26.0, egui::FontFamily::Name(theme::SERIF.into()))));
+            ui.add_space(6.0);
+            success_badge(ui, celebration);
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new("Thiệp đã sẵn sàng")
+                    .font(theme::font_bold(26.0))
+                    .extra_letter_spacing(-0.4)
+                    .color(theme::TEXT),
+            );
             ui.label(RichText::new("Mở thiệp trong Canva để kiểm tra lần cuối, rồi xuất MP4 hoặc chia sẻ link như bình thường.").color(theme::MUTED));
         });
-        ui.add_space(8.0);
-        for design in &result.designs {
+        ui.add_space(10.0);
+        for (i, design) in result.designs.iter().enumerate() {
             let url = design
                 .edit_url
                 .clone()
                 .or_else(|| design.url.clone())
                 .unwrap_or_default();
-            egui::Frame::new()
-                .fill(theme::SURFACE_2)
-                .stroke(egui::Stroke::new(1.0, theme::LINE))
-                .corner_radius(egui::CornerRadius::same(10))
-                .inner_margin(egui::Margin::symmetric(14, 10))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
+            anim::enter(ui, ui.id().with(("design", i)), 0.25 + 0.07 * i as f32, |ui| {
+                theme::panel(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
-                            ui.set_width((ui.available_width() - 230.0).max(200.0));
-                            ui.label(RichText::new(&design.label).strong());
+                            ui.set_width((ui.available_width() - 240.0).max(200.0));
+                            ui.label(RichText::new(&design.label).medium());
                             ui.add(
                                 egui::Label::new(
                                     RichText::new(&url).size(12.0).color(theme::MUTED),
@@ -75,6 +116,7 @@ pub fn ui(
                         });
                     });
                 });
+            });
         }
     });
     ui.add_space(10.0);
@@ -135,30 +177,24 @@ pub fn ui(
         &result.empty_slots,
     );
     if !result.unused_photos.is_empty() {
-        egui::Frame::new()
-            .fill(theme::SURFACE)
-            .stroke(egui::Stroke::new(1.0, theme::LINE))
-            .corner_radius(egui::CornerRadius::same(10))
-            .inner_margin(egui::Margin::symmetric(14, 10))
+        theme::panel(ui, |ui| {
+            egui::CollapsingHeader::new(
+                RichText::new(format!("{} ảnh không dùng", result.unused_photos.len()))
+                    .medium()
+                    .size(13.0),
+            )
+            .id_salt("unused-photos")
+            .default_open(false)
             .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                egui::CollapsingHeader::new(
-                    RichText::new(format!("{} ảnh không dùng", result.unused_photos.len()))
-                        .strong()
-                        .size(13.0),
-                )
-                .id_salt("unused-photos")
-                .default_open(false)
-                .show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        for p in &result.unused_photos {
-                            let (rect, response) = ui
-                                .allocate_exact_size(egui::vec2(88.0, 88.0), egui::Sense::hover());
-                            thumbnails::paint_photo(ui, rect, &p.thumb_path, env.thumbs, env.rt, 6);
-                            response.on_hover_text(&p.name);
-                        }
-                    });
+                ui.horizontal_wrapped(|ui| {
+                    for p in &result.unused_photos {
+                        let (rect, response) = ui
+                            .allocate_exact_size(egui::vec2(88.0, 88.0), egui::Sense::hover());
+                        thumbnails::paint_photo(ui, rect, &p.thumb_path, env.thumbs, env.rt, theme::R_THUMB);
+                        response.on_hover_text(&p.name);
+                    }
                 });
+            });
             });
     }
 }

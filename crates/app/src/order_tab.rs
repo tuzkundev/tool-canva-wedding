@@ -8,6 +8,7 @@ use wedding_core::orders::workflow::{
     AnalyzeInput, FillResult, OrderReview, analyze_order, fill_order,
 };
 
+use crate::confetti::Celebration;
 use crate::runtime::{Job, Runtime, StepRow};
 use crate::ui::order_input::OrderInput;
 use crate::ui::review::ReviewState;
@@ -99,6 +100,8 @@ pub struct OrderTab {
     pub error: Option<String>,
     pub review: Option<ReviewState>,
     pub result: Option<FillResult>,
+    /// Plays once when the result screen of a finished fill is first shown.
+    pub celebration: Option<Celebration>,
     /// Finished something since the user last looked at this tab.
     pub attention: bool,
     pub mcp: Arc<McpSession>,
@@ -116,6 +119,7 @@ impl OrderTab {
             error: None,
             review: None,
             result: None,
+            celebration: None,
             attention: false,
             mcp: Arc::new(McpSession::new()),
         }
@@ -241,6 +245,7 @@ impl OrderTab {
         self.input.reset_keeping_link();
         self.review = None;
         self.result = None;
+        self.celebration = None;
         self.error = None;
         self.failed_steps = None;
         self.step = Step::Input;
@@ -267,8 +272,7 @@ impl OrderTab {
                         .designs
                         .iter()
                         .find_map(|d| d.edit_url.clone().or_else(|| d.url.clone()));
-                    self.result = Some(result);
-                    self.step = Step::Result;
+                    self.show_result(result);
                     Milestone::Filled(link)
                 }
                 Done::Analyzed(Err(error), rows) => {
@@ -278,6 +282,13 @@ impl OrderTab {
             }
         });
         (milestone, debounce)
+    }
+
+    /// Moves to step 3 with `result` and arms the celebration.
+    pub fn show_result(&mut self, result: FillResult) {
+        self.result = Some(result);
+        self.celebration = Some(Celebration::new(self.id));
+        self.step = Step::Result;
     }
 
     fn fail(&mut self, title: &'static str, rows: Vec<StepRow>, error: anyhow::Error) -> Milestone {
